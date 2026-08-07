@@ -1,0 +1,19 @@
+# Virtual environment
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Ultralytics / YOLO training results
+runs/
+
+# VS Code
+.vscode/
+
+# Python
+*.pyc
+
+# System files
+.DS_Store
+Thumbs.db

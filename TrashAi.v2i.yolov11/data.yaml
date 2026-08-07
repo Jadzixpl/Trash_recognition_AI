@@ -1,0 +1,13 @@
+train: ../train/images
+val: ../valid/images
+test: ../test/images
+
+nc: 6
+names: ['Battery', 'Bio', 'Glass', 'Metal', 'Paper', 'Plastic']
+
+roboflow:
+  workspace: natans-workspace-p0hfa
+  project: trashai-sfqi4
+  version: 2
+  license: CC BY 4.0
+  url: https://universe.roboflow.com/natans-workspace-p0hfa/trashai-sfqi4/dataset/2
