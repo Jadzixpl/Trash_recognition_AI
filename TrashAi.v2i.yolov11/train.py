@@ -9,9 +9,10 @@ def main():
     results = model.train(
         data="data.yaml",
 
-        epochs=100,
+        epochs=200,
         imgsz=640,
-        batch=8,
+        batch=4,
+        workers=4,
 
         # augmentacja
         degrees=10,
@@ -24,7 +25,7 @@ def main():
         name="yolo11m_version_1_1910",
 
         # zatrzymanie, jeśli model przestaje się poprawiać
-        patience=10,
+        patience=30,
 
         # wykorzystanie GPU, jeśli jest dostępne
         device=0,
