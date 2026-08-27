@@ -3,29 +3,30 @@ from ultralytics import YOLO
 
 def main():
     # Model bazowy
-    model = YOLO("yolo11m.pt")
+    model = YOLO("yolo11s.pt")
 
     # Trening
     results = model.train(
         data="data.yaml",
 
         epochs=200,
-        imgsz=640,
-        batch=4,
+        imgsz=704,
+        batch=8,
         workers=4,
 
         # augmentacja
+        
         degrees=10,
         translate=0.1,
-        scale=0.5,
+        scale=0.3,
         fliplr=0.5,
 
         # zapisywanie
         project="runs/waste",
-        name="yolo11m_version_1_1910",
+        name="yolo11s_version_3_6000",
 
         # zatrzymanie, jeśli model przestaje się poprawiać
-        patience=30,
+        patience=20,
 
         # wykorzystanie GPU, jeśli jest dostępne
         device=0,
