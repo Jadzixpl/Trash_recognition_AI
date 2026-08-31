@@ -42,7 +42,7 @@ while True:
     results = model.predict(
         source=frame,
         conf=0.50,
-        imgsz=640,
+        imgsz=704,
         device=0,
         verbose=False
     )
