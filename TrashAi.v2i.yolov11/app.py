@@ -2,7 +2,7 @@ import streamlit as st
 from ultralytics import YOLO
 from PIL import Image
 
-MODEL_PATH = r"C:\Users\Jadzia\Documents\GitHub\Trash_recognition_AI\TrashAi.v2i.yolov11\runs\detect\runs\waste\yolo11m_version_1_1910\weights\best.pt"
+MODEL_PATH = r"C:\Users\Jadzia\Documents\GitHub\Trash_recognition_AI\runs\detect\runs\waste\yolo11s_version_3_6000\weights\best.pt"
 
 CONFIDENCE = 0.50
 

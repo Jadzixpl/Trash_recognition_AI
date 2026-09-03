@@ -6,7 +6,7 @@ import shutil
 # KONFIGURACJA
 # ==========================================
 
-MODEL_PATH = r"C:\Users\Jadzia\Documents\GitHub\Trash_recognition_AI\runs\detect\runs\waste\yolo11s_version_2_4000-2\weights\best.pt"
+MODEL_PATH = r"C:\Users\Jadzia\Documents\GitHub\Trash_recognition_AI\runs\detect\runs\waste\yolo11s_version_3_6000\weights\best.pt"
 
 INPUT_DIR = "unlabeled"
 OUTPUT_DIR = "auto_labeled"
