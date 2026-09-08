@@ -1,0 +1,15 @@
+{
+    "feedback_type": "corrected",
+    "selected_class": "glass",
+    "timestamp": "20260908_132517",
+    "model_detections": [
+        {
+            "class": "{4: 'paper'}",
+            "confidence": 0.678093433380127,
+            "x1": 0.5700405836105347,
+            "y1": 2.5634348392486572,
+            "x2": 708.5384521484375,
+            "y2": 719.6525268554688
+        }
+    ]
+}

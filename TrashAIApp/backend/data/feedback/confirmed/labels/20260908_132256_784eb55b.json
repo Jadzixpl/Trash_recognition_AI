@@ -1,0 +1,15 @@
+{
+    "feedback_type": "confirmed",
+    "selected_class": "{5: 'plastic'}",
+    "timestamp": "20260908_132256",
+    "model_detections": [
+        {
+            "class": "{5: 'plastic'}",
+            "confidence": 0.8792315721511841,
+            "x1": 226.21011352539062,
+            "y1": 83.24015808105469,
+            "x2": 460.4837646484375,
+            "y2": 698.6796875
+        }
+    ]
+}

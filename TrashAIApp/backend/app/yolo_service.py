@@ -32,7 +32,6 @@ class YOLOService:
 
         print("Model YOLO załadowany.")
 
-
     # =========================
     # PREDYKCJA Z FRAME
     # =========================
@@ -56,23 +55,19 @@ class YOLOService:
             class_id = int(box.cls[0])
             confidence = float(box.conf[0])
 
+            # Współrzędne bounding boxa
             x1, y1, x2, y2 = box.xyxy[0].tolist()
 
             detections.append({
-                "class_id": class_id,
-                "class_name": self.model.names[class_id],
-                "confidence": round(confidence, 4),
-
-                "box": {
-                    "x1": round(x1, 2),
-                    "y1": round(y1, 2),
-                    "x2": round(x2, 2),
-                    "y2": round(y2, 2)
-                }
+                "class": self.model.names[class_id],
+                "confidence": confidence,
+                "x1": x1,
+                "y1": y1,
+                "x2": x2,
+                "y2": y2
             })
 
         return result, detections
-
 
     # =========================
     # PREDYKCJA Z UPLOADU
