@@ -56,6 +56,11 @@ body {
   background: #378C5C;
 }
 
+.header h1{
+  color: white;
+  font-size: 48px;
+}
+
 
 .logo {
   grid-column: 2;
@@ -125,13 +130,6 @@ body {
 }
 
 
-/*
-   To jest właściwy kwadrat kamery.
-
-   Nie ustawiamy już height: 100%
-   bezpośrednio na sekcji.
-*/
-
 .camera,
 .idle-camera {
   width: min(100%, 100vh);
@@ -192,8 +190,7 @@ body {
 
 
 .idle-camera h2 {
-  font-size: 30px;
-
+  font-size: xx-large;
   margin:
     0
     0
@@ -202,10 +199,8 @@ body {
 
 
 .idle-camera p {
-  font-size: 18px;
-
+  font-size: x-large;
   margin: 0;
-
   opacity: 0.8;
 }
 
@@ -279,7 +274,7 @@ body {
 
 .welcome-panel h2,
 .welcome-panel h3 {
-  font-size: 28px;
+  font-size: xx-large;
 
   color: #2f855a;
 
@@ -291,11 +286,37 @@ body {
 
 
 .welcome-panel p {
-  font-size: 20px;
+  font-size: x-large;
+  color: #1a202c;
   line-height: 1.5;
   max-width: 800px;
-  color: #4b5563;
+  opacity: 0.8;
   margin: 0;
+}
+
+.multi-waste-overlay {
+  z-index: 1000;
+}
+
+.multi-waste-card {
+  max-width: 520px;
+  text-align: center;
+  border-radius: 20px;
+  border:#facc15 3px solid;
+}
+
+.multi-waste-card h2 {
+  margin-bottom: 16px;
+}
+
+.multi-waste-card p {
+  margin: 8px 0;
+  line-height: 1.5;
+}
+
+.multi-waste-card strong {
+  display: inline-block;
+  margin-left: 4px;
 }
 
 
@@ -391,6 +412,40 @@ body {
   font-size: 26px;
 }
 
+.idle-countdown-card {
+  border: none;
+  cursor: pointer;
+  transition: transform 0.2s ease;
+}
+
+.idle-countdown-card:hover {
+  transform: scale(1.03);
+}
+
+.idle-countdown-number {
+  width: 110px;
+  height: 110px;
+  margin: 15px auto;
+  border-radius: 12px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background: #378c5c;
+  color: white;
+
+  font-size: 56px;
+  font-weight: 700;
+}
+
+.idle-countdown-hint {
+  display: block;
+  margin-top: 10px;
+  color: #1a202c;
+  opacity: 0.8;
+  font-size: 15px;
+}
 
 /* =========================
    CONFIRMATION
@@ -467,15 +522,45 @@ body {
 
 .correct-button {
   background: #16a34a;
-
+  padding: 30px;
+  font-size:x-large;
   color: white;
 }
 
 
 .correction-button {
   background: #f59e0b;
+  padding: 30px;
+  font-size:x-large;
+  color: white;
+}
+
+.unsure-button {
+  grid-column: 1 / -1;
+
+  padding: 30px;
+
+  border: none;
+
+  border-radius: 12px;
+
+  font-size: x-large;
+
+  font-weight: 600;
+
+  cursor: pointer;
+
+  background: #6b7280;
 
   color: white;
+
+  transition:
+    transform 0.15s ease,
+    opacity 0.15s ease;
+}
+
+.unsure-button:hover {
+  transform: translateY(-2px);
 }
 
 
@@ -485,28 +570,23 @@ body {
 
 .correction-section {
   margin-top: auto;
-
-  padding-top: 20px;
+  padding-top: 15px;
 }
 
 
-.correction-section h3 {
+.correction-section h2 {
   text-align: center;
-
-  font-size: 22px;
-
-  margin:
-    0
-    0
-    8px;
+  color:#111827;
+  font-size: xx-large;
+  margin-bottom: 15px;
 }
 
 
 .correction-section p {
   text-align: center;
-
-  color: #6b7280;
-
+  font-size: x-large;
+  color: #111827;
+  opacity: 0.8;
   margin:
     0
     0
@@ -535,22 +615,15 @@ body {
 
 .waste-button {
   min-height: 100px;
-
   border: none;
-
   border-radius: 15px;
-
   cursor: pointer;
-
   display: flex;
-
   flex-direction: column;
-
   justify-content: center;
   align-items: center;
-
   gap: 7px;
-
+  font-size: 36px;
   font-weight: 600;
 
   transition:
@@ -567,7 +640,6 @@ body {
 
 .waste-button:disabled {
   cursor: not-allowed;
-
   opacity: 0.6;
 }
 
@@ -575,9 +647,7 @@ body {
 .waste-icon {
   width: 40px;
   height: 40px;
-
   object-fit: contain;
-
   display: block;
 }
 
@@ -627,26 +697,17 @@ body {
 }
 
 
-/* =========================
-   CANCEL
-========================= */
-
 .cancel-correction-button {
   width: 100%;
-
   margin-top: 12px;
-
-  padding: 13px;
-
   border: none;
-
   border-radius: 10px;
-
   background: red;
-
   cursor: pointer;
-
-  font-size: 16px;
+  color:#111827;
+  padding: 30px;
+  font-size:x-large;
+  font-weight: 600;
 }
 
 
@@ -677,13 +738,15 @@ body {
 
 
 .status-card {
-  width: 420px;
 
+  color:#111827;
+  font-size: x-large;
   max-width: 90%;
 
-  padding: 35px;
+  padding: 50px 75px;
 
   border-radius: 25px;
+  border: 3px solid #378C5C;
 
   background: white;
 
@@ -697,30 +760,36 @@ body {
 
 
 .status-card h2 {
-  margin:
-    12px
-    0
-    8px;
+  margin: 50px 0 20px 0;
+  color: #111827;
+  font-size: xx-large;
 }
 
 
 .status-card p {
   color: #111827;
 
-  font-size: 17px;
-
+  font-size: x-large;
   margin: 0;
 }
 
+.error-card {
+  color:#111827;
+  font-size: x-large;
+  padding: 50px 75px;
+  border-radius: 25px;
+  border: 3px solid #facc15;
+  background: white;
+  text-align: center;
+}
 
 .error-card button {
-  margin-top: 15px;
-
-  padding:
-    13px
-    22px;
-
+  margin-top: 30px;
+  background: #facc15;
+  padding: 15px 30px;
+  color:#111827;
   border: none;
+  font-size: x-large;
 
   border-radius: 10px;
 

@@ -117,6 +117,9 @@ function App() {
   const [countdown, setCountdown] =
     useState(10);
 
+    const [showIdleCountdown, setShowIdleCountdown] =
+    useState(false);
+
 
   /*
     Ref przechowuje moment ostatniego
@@ -232,105 +235,86 @@ function App() {
   }, [status]);
 
 
-  // =========================
-  // LICZNIK 10 SEKUND
-  // =========================
+// =========================
+// LICZNIK BEZCZYNNOŚCI
+// =========================
 
-  useEffect(() => {
+useEffect(() => {
 
+  if (status !== "active") {
+    return;
+  }
 
-    if (
-      status !== "active"
-    ) {
+  const timer = setInterval(() => {
+
+    if (lastDetectionTime.current === null) {
+      return;
+    }
+
+    const now = Date.now();
+
+    const elapsed = Math.floor(
+      (
+        now -
+        lastDetectionTime.current
+      ) / 1000
+    );
+
+    // Pierwsze 10 sekund:
+    // normalny czas na reakcję użytkownika
+    if (elapsed < 10) {
+
+      setCountdown(
+        10 - elapsed
+      );
 
       return;
+    }
+
+    // =========================
+    // DRUGIE 10 SEKUND
+    // =========================
+
+    const idleElapsed =
+      elapsed - 10;
+
+    const idleRemaining =
+      Math.max(
+        0,
+        10 - idleElapsed
+      );
+
+    setCountdown(
+      idleRemaining
+    );
+
+    // Pokazujemy overlay
+    setShowIdleCountdown(true);
+
+    // =========================
+    // KONIEC DRUGIEGO ODLICZANIA
+    // =========================
+
+    if (idleRemaining <= 0) {
+
+      setShowIdleCountdown(false);
+
+      setStatus("idle");
+
+      setShowCorrection(false);
+
+      setDetections([]);
+
+      lastDetectionTime.current = null;
 
     }
 
+  }, 250);
 
-    const timer =
-      setInterval(() => {
+  return () =>
+    clearInterval(timer);
 
-
-        if (
-          lastDetectionTime.current === null
-        ) {
-
-          return;
-
-        }
-
-
-        const now =
-          Date.now();
-
-
-        const elapsed =
-          Math.floor(
-
-            (
-              now -
-              lastDetectionTime.current
-            ) / 1000
-
-          );
-
-
-        const remaining =
-          Math.max(
-            0,
-            10 - elapsed
-          );
-
-
-        setCountdown(
-          remaining
-        );
-
-
-        // =========================
-        // KONIEC SESJI
-        // =========================
-
-        if (
-          remaining <= 0
-        ) {
-
-
-          setStatus(
-            "idle"
-          );
-
-
-          setShowCorrection(
-            false
-          );
-
-
-          setDetections(
-            []
-          );
-
-
-          lastDetectionTime.current =
-            null;
-
-
-        }
-
-
-      },
-
-
-      250
-    );
-
-
-    return () =>
-      clearInterval(timer);
-
-
-  }, [status]);
+}, [status]);
 
 
   // =========================
@@ -574,6 +558,50 @@ function App() {
 
     };
 
+  const handleUnsure = async () => {
+
+  setStatus("capturing");
+
+  await new Promise(
+    resolve =>
+      setTimeout(resolve, 1000)
+  );
+
+  try {
+
+    const response = await fetch(
+      `${API_URL}/api/camera/unsure`,
+      {
+        method: "POST"
+      }
+    );
+
+    const data = await response.json();
+
+    if (!data.success) {
+      throw new Error(
+        data.message ||
+        "Nie udało się zapisać zdjęcia."
+      );
+    }
+
+    setStatus("thanks");
+
+    setTimeout(() => {
+      setStatus("active");
+    }, 2500);
+
+  } catch (error) {
+
+    console.error(
+      "Błąd zapisu zdjęcia:",
+      error
+    );
+
+    setStatus("error");
+  }
+};
+
 
   // =========================
   // UI
@@ -662,22 +690,6 @@ function App() {
 
           {status === "active" && (
             <>
-              <div className="session-timer">
-                <span>
-                  ⏳
-                </span>
-
-                <span>
-                  Potwierdź wynik:
-                </span>
-
-
-                <strong>
-                  {countdown}s
-                </strong>
-
-
-              </div>
 
               <div className="detections-section">
 
@@ -712,6 +724,29 @@ function App() {
                 </div>
               </div>
 
+              {status === "active" && detections.length > 1 && (
+                <div className="status-overlay multi-waste-overlay">
+                  <div className="status-card multi-waste-card">
+                    <div className="status-icon">
+                      ⚠️
+                    </div>
+
+                    <h2>
+                      Wykryto kilka odpadów
+                    </h2>
+
+                    <p>
+                      Proszę oddzielić odpady i umieścić je pojedynczo.
+                    </p>
+
+                    <p>
+                      Jeśli nie można ich rozdzielić, wyrzuć je do
+                      <strong> odpadów zmieszanych.</strong>
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {!showCorrection ? (
 
                 <div className="correction-section">
@@ -741,6 +776,13 @@ function App() {
                     >
                       ✏️ Popraw klasyfikację
                     </button>
+
+                      <button
+                        className="unsure-button"
+                        onClick={handleUnsure}
+                      >
+                        Nie jestem pewien
+                      </button>
 
                   </div>
 
@@ -841,131 +883,127 @@ function App() {
 
           )}
 
-          {status === "capturing" && (
-
-
-            <div className="status-card">
-
-
-              <div className="status-icon">
-
-                📸
-
-              </div>
-
-
-              <h2>
-
-                Pozostaw odpad na miejscu
-
-              </h2>
-
-
-              <p>
-
-                Za chwilę wykonamy zdjęcie.
-
-              </p>
-
-
-            </div>
-
-
-          )}
-
-
-
-          {/* =====================
-              THANKS
-          ===================== */}
-
-          {status === "thanks" && (
-
-
-            <div className="status-card">
-
-
-              <div className="status-icon">
-
-                ✅
-
-              </div>
-
-
-              <h2>
-
-                Dziękujemy!
-
-              </h2>
-
-
-              <p>
-
-                Pomagasz ulepszać
-                WasteVisionAI.
-
-              </p>
-
-
-            </div>
-
-
-          )}
-
-
-
-          {/* =====================
-              ERROR
-          ===================== */}
-
-          {status === "error" && (
-
-
-            <div className="status-card error-card">
-
-
-              <div className="status-icon">
-
-                ⚠️
-
-              </div>
-
-
-              <h2>
-
-                Coś poszło nie tak
-
-              </h2>
-
-
-              <button
-
-                onClick={() =>
-
-                  setStatus(
-                    "active"
-                  )
-
-                }
-
-              >
-
-                Spróbuj ponownie
-
-              </button>
-
-
-            </div>
-
-
-          )}
-
-
         </section>
 
 
       </main>
 
+      {status === "capturing" && (
+
+      <div className="status-overlay">
+
+        <div className="status-card">
+
+          <div className="status-icon">
+            📸
+          </div>
+
+          <h2>
+            Pozostaw odpad na miejscu
+          </h2>
+
+          <p>
+            Za chwilę wykonamy zdjęcie.
+          </p>
+
+        </div>
+
+      </div>
+
+    )}
+
+    {status === "thanks" && (
+
+      <div className="status-overlay">
+
+        <div className="status-card">
+
+          <div className="status-icon">
+            ✅
+          </div>
+
+          <h2>
+            Dziękujemy!
+          </h2>
+
+          <p>
+            Pomagasz ulepszać WasteVisionAI.
+          </p>
+
+        </div>
+
+      </div>
+
+    )}
+
+    {showIdleCountdown && (
+  <div className="status-overlay">
+
+    <button
+      className="status-card idle-countdown-card"
+      onClick={() => {
+        setShowIdleCountdown(false);
+        setCountdown(10);
+        lastDetectionTime.current = Date.now();
+      }}
+    >
+
+      <div className="status-icon">
+        ⏳
+      </div>
+
+      <h2>
+        Czy nadal tutaj jesteś?
+      </h2>
+
+      <p>
+        Brak aktywności użytkownika.
+      </p>
+
+      <div className="idle-countdown-number">
+        {countdown}
+      </div>
+
+      <span className="idle-countdown-hint">
+        Kliknij, aby kontynuować
+      </span>
+
+    </button>
+
+  </div>
+)}
+
+    {status === "error" && (
+
+      <div className="status-overlay">
+
+        <div className="status-card error-card">
+
+          <div className="status-icon">
+            ⚠️
+          </div>
+
+          <h2>
+            Coś poszło nie tak
+          </h2>
+
+          <p>
+            Nie udało się zapisać zdjęcia.
+          </p>
+
+          <button
+            onClick={() =>
+              setStatus("active")
+            }
+          >
+            Spróbuj ponownie
+          </button>
+
+        </div>
+
+      </div>
+
+    )}
 
     </div>
 

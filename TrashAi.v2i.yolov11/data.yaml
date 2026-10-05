@@ -4,12 +4,12 @@ test: ../dataset/test/images
 
 nc: 6
 names: [
-  0: battery, 
-  1: bio, 
-  2: glass, 
-  3: metal, 
-  4: paper, 
-  5: plastic
+ battery, 
+ bio, 
+ glass, 
+ metal, 
+ paper, 
+ plastic
   ]
 
 roboflow:

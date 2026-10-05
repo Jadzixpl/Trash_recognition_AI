@@ -141,3 +141,70 @@ class DatasetService:
             "label":
                 selected_class
         }
+
+
+    def save_unsure(
+        self,
+        image_bytes: bytes
+    ):
+
+        if image_bytes is None:
+            print("Brak klatki do zapisania.")
+            return False
+
+        if not image_bytes:
+            print("Pusta klatka.")
+            return False
+
+        # Folder na zdjęcia bez klasy i bez JSON
+        unsure_dir = (
+            DATA_DIR /
+            "feedback" /
+            "unsure"
+        )
+
+        unsure_dir.mkdir(
+            parents=True,
+            exist_ok=True
+        )
+
+        # Unikalna nazwa
+        timestamp = datetime.now().strftime(
+            "%Y-%m-%d_%H-%M-%S_%f"
+        )
+
+        image_filename = (
+            f"{timestamp}.jpg"
+        )
+
+        image_path = (
+            unsure_dir /
+            image_filename
+        )
+
+        try:
+
+            with open(
+                image_path,
+                "wb"
+            ) as image_file:
+
+                image_file.write(
+                    image_bytes
+                )
+
+            print(
+                f"Zapisano zdjęcie UNSURE: "
+                f"{image_path}"
+            )
+
+            return True
+
+        except Exception as error:
+
+            print(
+                f"Błąd zapisu zdjęcia UNSURE: "
+                f"{error}"
+            )
+
+            return False

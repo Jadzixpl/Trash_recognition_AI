@@ -25,7 +25,7 @@ yolo = YOLOService()
 
 camera = CameraService(
     yolo_service=yolo,
-    camera_index=1
+    camera_index=0
 )
 
 dataset = DatasetService()
@@ -356,6 +356,25 @@ def confirm_detection():
         selected_class=selected_class,
         detections=detections
     )
+
+@app.post("/api/camera/unsure")
+def camera_unsure():
+
+    success = dataset.save_unsure(
+        camera.get_clean_frame()
+    )
+
+    if not success:
+
+        return {
+            "success": False,
+            "message": "Nie udało się zapisać zdjęcia."
+        }
+
+    return {
+        "success": True,
+        "message": "Zdjęcie zapisane."
+    }
 # =========================
 # MJPEG STREAM
 # =========================
