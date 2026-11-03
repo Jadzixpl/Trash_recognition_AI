@@ -1,0 +1,15 @@
+{
+    "feedback_type": "corrected",
+    "selected_class": "battery",
+    "timestamp": "20261027_153637",
+    "model_detections": [
+        {
+            "class": "{1: 'bio'}",
+            "confidence": 0.5039271116256714,
+            "x1": 318.510009765625,
+            "y1": 326.2900085449219,
+            "x2": 630.7257080078125,
+            "y2": 719.90283203125
+        }
+    ]
+}
