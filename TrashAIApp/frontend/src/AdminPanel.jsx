@@ -219,13 +219,13 @@ function AdminPanel() {
             </select>
           </div>
         </div>
-        <div style={{ width: '100%', height: 400, backgroundColor: 'white', padding: '20px', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
+        <div style={{ width: '100%', height: 600, backgroundColor: 'white', padding: '30px', borderRadius: '18px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}>
           {loadingStats ? <div style={{ display: 'flex', height: '100%', alignItems: 'center', justifyContent: 'center' }}>Pobieranie statystyk...</div> : totalWaste === 0 ? <div style={{ display: 'flex', flexDirection: 'column', height: '100%', alignItems: 'center', justifyContent: 'center', color: '#6b7280' }}><span style={{ fontSize: '2rem', marginBottom: '10px' }}>📭</span><span>Brak zarejestrowanych odpadów.</span></div> : (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={statsData} margin={{ top: 20, right: 30, left: 0, bottom: 5 }}>
                 <CartesianGrid stroke="#e5e7eb" strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#4b5563' }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#4b5563' }} />
+                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: '#4b5563', fontSize: 18 }} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: '#4b5563', fontSize: 18 }} />
                 <Tooltip cursor={{ fill: 'rgba(0,0,0,0.05)' }} contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }} />
                 <Bar dataKey="amount" radius={[6, 6, 0, 0]}>
                   {statsData.map((entry, index) => <Cell key={`cell-${index}`} fill={entry.color} />)}
@@ -255,20 +255,20 @@ function AdminPanel() {
           </div>
         </div>
         {loadingFeedback ? <p>Ładowanie zdjęć z serwera...</p> : filteredFeedback.length === 0 ? <div style={{ padding: '40px', textAlign: 'center', backgroundColor: 'white', borderRadius: '12px', color: '#6b7280' }}>📭 Brak zdjęć dla wybranego filtru.</div> : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(250px, 1fr))", gap: "20px" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(375px, 1fr))", gap: "30px" }}>
             {filteredFeedback.map((item) => {
               const displayName = CLASS_NAMES_MAP[item.metadata.selected_class] || item.metadata.selected_class;
               return (
-                <div key={item.id} style={{ backgroundColor: "#fff", borderRadius: "12px", overflow: "hidden", boxShadow: "0 4px 6px rgba(0,0,0,0.1)" }}>
-                  <img src={`${API_URL}${item.image_url}`} alt={item.id} style={{ width: "100%", height: "200px", objectFit: "cover", display: "block" }} />
-                  <div style={{ padding: "15px" }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
-                      <strong style={{ fontSize: "1.1rem" }}>{displayName}</strong>
-                      <span style={{ padding: "4px 8px", borderRadius: "6px", fontSize: "1rem", fontWeight: "bold", backgroundColor: item.type === "confirmed" ? "#dcfce7" : item.type === "corrected" ? "#fee2e2" : "#fef08a", color: item.type === "confirmed" ? "#166534" : item.type === "corrected" ? "#991b1b" : "#854d0e" }}>
+                <div key={item.id} style={{ backgroundColor: "#fff", borderRadius: "18px", overflow: "hidden", boxShadow: "0 4px 6px rgba(0,0,0,0.1)" }}>
+                  <img src={`${API_URL}${item.image_url}`} alt={item.id} style={{ width: "100%", height: "300px", objectFit: "cover", display: "block" }} />
+                  <div style={{ padding: "22px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "15px" }}>
+                      <strong style={{ fontSize: "1.65rem" }}>{displayName}</strong>
+                      <span style={{ padding: "6px 12px", borderRadius: "9px", fontSize: "1.5rem", fontWeight: "bold", backgroundColor: item.type === "confirmed" ? "#dcfce7" : item.type === "corrected" ? "#fee2e2" : "#fef08a", color: item.type === "confirmed" ? "#166534" : item.type === "corrected" ? "#991b1b" : "#854d0e" }}>
                         {item.type === "confirmed" ? "Potwierdzone" : item.type === "corrected" ? "Poprawione" : "Niepewne"}
                       </span>
                     </div>
-                    <p style={{ margin: "0", fontSize: "1rem", color: "#6b7280" }}>Data: {item.metadata.timestamp.replace(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/, "$1-$2-$3 $4:$5:$6")}</p>
+                    <p style={{ margin: "0", fontSize: "1.5rem", color: "#6b7280" }}>Data: {item.metadata.timestamp.replace(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/, "$1-$2-$3 $4:$5:$6")}</p>
                   </div>
                 </div>
               );
@@ -304,8 +304,8 @@ function AdminPanel() {
       <div style={{ flex: "1", minWidth: "300px", padding: "30px", backgroundColor: "white", borderRadius: "12px", boxShadow: "0 4px 6px rgba(0,0,0,0.1)" }}>
         <h2 style={{ marginBottom: "20px" }}>Wewnętrzna baza modeli</h2>
         <div style={{ marginBottom: "20px", padding: "15px", backgroundColor: "#f3f4f6", borderRadius: "8px", borderLeft: "4px solid #3b82f6" }}>
-          <span style={{ color: "#6b7280", fontSize: "1rem" }}>Aktywny model w pamięci RAM:</span>
-          <div style={{ fontSize: "1.3rem", fontWeight: "bold", marginTop: "5px", color: "#111827" }}>
+          <span style={{ color: "#6b7280", fontSize: "1.5rem" }}>Aktywny model w pamięci RAM:</span>
+          <div style={{ fontSize: "1.95rem", fontWeight: "bold", marginTop: "8px", color: "#111827" }}>
             🧠 {activeModelName}
           </div>
         </div>

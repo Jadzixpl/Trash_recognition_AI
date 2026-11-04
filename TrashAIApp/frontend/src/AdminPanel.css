@@ -3,11 +3,11 @@
   height: 100vh;
   background: #f5f7f6;
   color: #1f2933;
-  font-size: 20px;
+  font-size: 21px;
   overflow: hidden;
 }
 .admin-header {
-  height: 96px;
+  height: 104px;
   background: #1f9d55;
   color: white;
   display: flex;
@@ -31,47 +31,56 @@
   border: none;
   border-radius: 12px;
   min-height: 64px;
-  padding: 16px 28px;
+  padding: 14px 24px;
   background: white;
   color: #1f9d55;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
   cursor: pointer;
 }
 .admin-page button {
-  min-height: 60px;
-  font-size: 1.2rem;
+  min-height: 64px;
+  padding: 14px 22px !important;
+  font-size: 1.2rem !important;
+  border-radius: 12px;
+  touch-action: manipulation;
 }
 .admin-page select,
 .admin-page input {
-  min-height: 58px;
-  font-size: 1.1rem;
+  min-height: 76px;
+  padding: 16px 20px !important;
+  font-size: 1.3rem !important;
+  border-radius: 12px;
+  touch-action: manipulation;
 }
 .admin-content {
-  height: calc(100vh - 96px);
-  padding: 48px 56px;
+  height: calc(100vh - 104px);
+  padding: 40px 48px;
   overflow-y: auto;
 }
 .admin-content h1 {
   margin: 0;
-  font-size: 42px;
+  font-size: 40px;
+}
+.admin-page h2 {
+  font-size: 28px;
 }
 .admin-subtitle {
   margin-top: 8px;
-  margin-bottom: 32px;
+  margin-bottom: 28px;
   color: #6b7280;
-  font-size: 22px;
+  font-size: 21px;
 }
 .admin-cards {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 24px;
-  margin-bottom: 40px;
+  margin-bottom: 36px;
 }
 .admin-card {
   background: white;
   border-radius: 18px;
-  padding: 30px;
+  padding: 28px;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.06);
   display: flex;
   flex-direction: column;
@@ -96,8 +105,8 @@
   background: white;
   border: none;
   border-radius: 18px;
-  min-height: 132px;
-  padding: 32px;
+  min-height: 144px;
+  padding: 30px;
   display: flex;
   align-items: center;
   gap: 24px;
@@ -107,11 +116,11 @@
   transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 .admin-section-card > span {
-  font-size: 44px;
+  font-size: 46px;
 }
 .admin-section-card h2 {
   margin: 0 0 8px;
-  font-size: 27px;
+  font-size: 28px;
 }
 .admin-section-card p {
   margin: 0;
@@ -125,28 +134,28 @@
   font-size: 22px;
 }
 .admin-view-content {
-  margin-top: 36px;
+  margin-top: 32px;
 }
 .admin-settings-view > h1 {
   text-align: left;
 }
 .admin-settings-view > .admin-subtitle {
-  text-align: center;
+  text-align: left;
 }
 .admin-settings-content {
   display: flex;
   justify-content: center;
 }
 .admin-settings-card {
-  width: min(100%, 800px);
+  width: min(100%, 900px);
   padding: 36px;
   background: white;
-  border-radius: 12px;
+  border-radius: 18px;
   box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
 }
 .admin-settings-card h2 {
-  margin: 0 0 10px;
-  font-size: 28px;
+  margin: 0 0 15px;
+  font-size: 30px;
 }
 .admin-settings-description {
   margin: 0 0 36px;
@@ -171,20 +180,16 @@
   font-size: 21px;
 }
 .admin-settings-field input {
-  padding: 14px 16px;
   border: 1px solid #d1d5db;
-  border-radius: 10px;
-  font-size: 1.6rem;
+  font-size: 1.8rem !important;
   cursor: pointer;
 }
 .admin-settings-save {
-  padding: 18px 32px;
   background: #10b981;
   color: white;
-  font-size: 1.2rem;
+  font-size: 1.2rem !important;
   font-weight: bold;
   border: none;
-  border-radius: 10px;
   cursor: pointer;
 }
 
