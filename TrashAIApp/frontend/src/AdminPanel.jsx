@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import "./App.css";
+import "./AdminPanel.css";
 const API_URL = "http://localhost:8000";
 const MONTHS = [
   { value: "ALL", label: "Cały rok"},
@@ -263,11 +264,11 @@ function AdminPanel() {
                   <div style={{ padding: "15px" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px" }}>
                       <strong style={{ fontSize: "1.1rem" }}>{displayName}</strong>
-                      <span style={{ padding: "4px 8px", borderRadius: "6px", fontSize: "0.8rem", fontWeight: "bold", backgroundColor: item.type === "confirmed" ? "#dcfce7" : item.type === "corrected" ? "#fee2e2" : "#fef08a", color: item.type === "confirmed" ? "#166534" : item.type === "corrected" ? "#991b1b" : "#854d0e" }}>
+                      <span style={{ padding: "4px 8px", borderRadius: "6px", fontSize: "1rem", fontWeight: "bold", backgroundColor: item.type === "confirmed" ? "#dcfce7" : item.type === "corrected" ? "#fee2e2" : "#fef08a", color: item.type === "confirmed" ? "#166534" : item.type === "corrected" ? "#991b1b" : "#854d0e" }}>
                         {item.type === "confirmed" ? "Potwierdzone" : item.type === "corrected" ? "Poprawione" : "Niepewne"}
                       </span>
                     </div>
-                    <p style={{ margin: "0", fontSize: "0.85rem", color: "#6b7280" }}>Data: {item.metadata.timestamp.replace(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/, "$1-$2-$3 $4:$5:$6")}</p>
+                    <p style={{ margin: "0", fontSize: "1rem", color: "#6b7280" }}>Data: {item.metadata.timestamp.replace(/(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})(\d{2})/, "$1-$2-$3 $4:$5:$6")}</p>
                   </div>
                 </div>
               );
@@ -278,22 +279,22 @@ function AdminPanel() {
     );
   };
   const renderSettings = () => (
-    <div style={{ padding: "30px", backgroundColor: "white", borderRadius: "12px", boxShadow: "0 4px 6px rgba(0,0,0,0.1)", maxWidth: "800px" }}>
-      <h2 style={{ marginBottom: "10px" }}>🔋 Zarządzanie energią (Smart Power)</h2>
-      <p style={{ color: "#6b7280", marginBottom: "30px", lineHeight: "1.6" }}>
+    <div className="admin-settings-card">
+      <h2>🔋 Zarządzanie energią (Smart Power)</h2>
+      <p className="admin-settings-description">
         Aby zminimalizować zużycie energii, system przejdzie w tryb uśpienia o wyznaczonej godzinie (Suspend to RAM). Rano obudzi się automatycznie.
       </p>
-      <div style={{ display: "flex", gap: "40px", marginBottom: "30px", flexWrap: "wrap" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-          <label style={{ fontWeight: "bold", color: "#374151" }}>😴 Godzina uśpienia:</label>
-          <input type="time" value={powerSettings.sleep_time} onChange={(e) => setPowerSettings({...powerSettings, sleep_time: e.target.value})} style={{ padding: "12px", fontSize: "1.5rem", borderRadius: "8px", border: "1px solid #d1d5db", outline: "none", cursor: "pointer" }} />
+      <div className="admin-settings-fields">
+        <div className="admin-settings-field">
+          <label>😴 Godzina uśpienia:</label>
+          <input type="time" value={powerSettings.sleep_time} onChange={(e) => setPowerSettings({...powerSettings, sleep_time: e.target.value})} />
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-          <label style={{ fontWeight: "bold", color: "#374151" }}>🌅 Godzina wybudzenia:</label>
-          <input type="time" value={powerSettings.wake_time} onChange={(e) => setPowerSettings({...powerSettings, wake_time: e.target.value})} style={{ padding: "12px", fontSize: "1.5rem", borderRadius: "8px", border: "1px solid #d1d5db", outline: "none", cursor: "pointer" }} />
+        <div className="admin-settings-field">
+          <label>🌅 Godzina wybudzenia:</label>
+          <input type="time" value={powerSettings.wake_time} onChange={(e) => setPowerSettings({...powerSettings, wake_time: e.target.value})} />
         </div>
       </div>
-      <button type="button" onClick={handleSavePowerSettings} style={{ padding: "14px 28px", backgroundColor: "#10b981", color: "white", fontWeight: "bold", border: "none", borderRadius: "8px", cursor: "pointer", fontSize: "1.1rem" }}>
+      <button type="button" className="admin-settings-save" onClick={handleSavePowerSettings}>
         💾 Zapisz harmonogram
       </button>
     </div>
@@ -303,7 +304,7 @@ function AdminPanel() {
       <div style={{ flex: "1", minWidth: "300px", padding: "30px", backgroundColor: "white", borderRadius: "12px", boxShadow: "0 4px 6px rgba(0,0,0,0.1)" }}>
         <h2 style={{ marginBottom: "20px" }}>Wewnętrzna baza modeli</h2>
         <div style={{ marginBottom: "20px", padding: "15px", backgroundColor: "#f3f4f6", borderRadius: "8px", borderLeft: "4px solid #3b82f6" }}>
-          <span style={{ color: "#6b7280", fontSize: "0.9rem" }}>Aktywny model w pamięci RAM:</span>
+          <span style={{ color: "#6b7280", fontSize: "1rem" }}>Aktywny model w pamięci RAM:</span>
           <div style={{ fontSize: "1.3rem", fontWeight: "bold", marginTop: "5px", color: "#111827" }}>
             🧠 {activeModelName}
           </div>
@@ -365,7 +366,7 @@ function AdminPanel() {
         <div className="admin-title">Panel administratora</div>
         <button type="button" className="admin-back-button" onClick={() => currentView !== "dashboard" ? setCurrentView("dashboard") : navigate("/")}>← Powrót</button>
       </header>
-      <main className="admin-content">
+      <main className={`admin-content${currentView === "settings" ? " admin-settings-view" : ""}`}>
         <h1>
           {currentView === "dashboard" && "Panel administratora"}
           {currentView === "stats" && "Statystyki systemu"}
@@ -383,7 +384,7 @@ function AdminPanel() {
         {loadingInitial ? (
           <div className="admin-loading">Ładowanie danych poczatkowych...</div>
         ) : (
-          <div style={{ marginTop: "30px" }}>
+          <div className={`admin-view-content${currentView === "settings" ? " admin-settings-content" : ""}`}>
             {currentView === "dashboard" && renderDashboard()}
             {currentView === "stats" && renderStats()}
             {currentView === "feedback" && renderFeedback()}
