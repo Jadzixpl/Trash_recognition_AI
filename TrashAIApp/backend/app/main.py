@@ -197,6 +197,12 @@ def get_power_schedule():
         with open(POWER_CONFIG_FILE, "r", encoding="utf-8") as f:
             return json.load(f)
     return {"sleep_time": "23:00", "wake_time": "06:00"}
+def trigger_sleep_until(seconds: int):
+    """Ustawia budzik sprzętowy RTC i usypia system przez systemd."""
+    # 1. Nastawiamy budzik w układzie RTC płyty głównej bez usypiania (-m no)
+    subprocess.run(["sudo", "rtcwake", "-m", "no", "-s", str(seconds)], check=True)
+    # 2. Usypiamy system natywnym menedżerem zasilania
+    subprocess.Popen(["sudo", "systemctl", "suspend"])
 async def power_management_loop():
     """Pętla w tle. Co 30 sekund sprawdza, czy wybiła godzina uśpienia."""
     while True:
@@ -213,11 +219,12 @@ async def power_management_loop():
                         czas_pobudki += timedelta(days=1)
                     sekundy_do_pobudki = int((czas_pobudki - teraz).total_seconds())
                     print(f"[{aktualna_godzina}] Rozpoczynam uśpienie. Pobudka za {sekundy_do_pobudki} s.")
-                    subprocess.run(["sudo", "rtcwake", "-m", "mem", "-s", str(sekundy_do_pobudki)])
-                    await asyncio.sleep(120)
+                    trigger_sleep_until(sekundy_do_pobudki)
+                    await asyncio.sleep(65)
         except Exception as e:
             print(f"Błąd w pętli zasilania: {e}")
-        await asyncio.sleep(30)
+        await asyncio.sleep(15)
+
 @app.post("/api/feedback/export/usb")
 def export_feedback_to_usb():
     """
@@ -391,6 +398,9 @@ def camera_detections():
         "detections":
             camera.get_detections()
     }
+@app.get("/api/camera/status")
+def camera_status():
+    return camera.get_camera_status()
 def save_to_db(selected_class: str, feedback_type: str):
     """Pomocnicza funkcja do zapisu zdarzenia w bazie SQLite"""
     try:

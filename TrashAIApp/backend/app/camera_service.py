@@ -3,36 +3,58 @@ import threading
 import time
 import numpy as np
 import sys
-def scan_for_cameras(max_to_test=3):
-    """Skanuje system w poszukiwaniu dostępnych kamer i je inicjalizuje."""
-    connected_cameras = []
+import os
+import glob
+
+def available_camera_indices(max_to_test=4):
+    if sys.platform.startswith("linux"):
+        device_paths = glob.glob("/dev/video[0-9]*")
+        indices = sorted(
+            int(path.removeprefix("/dev/video"))
+            for path in device_paths
+            if path.removeprefix("/dev/video").isdigit()
+        )
+        return indices[:max_to_test]
+    return range(max_to_test)
+
+
+def open_camera_on_index(index: int):
     is_windows = sys.platform.startswith('win')
-    for i in range(max_to_test):
-        if is_windows:
-            cap = cv2.VideoCapture(i, cv2.CAP_DSHOW)
-        else:
-            cap = cv2.VideoCapture(i)
-        if cap.isOpened():
-            ret, frame = cap.read()
-            if ret and frame is not None and frame.size > 0:
-                print(f"✅ Wykryto i podłączono kamerę na porcie: {i}")
-                cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
-                connected_cameras.append(cap)
-            else:
-                cap.release()
-        else:
-            cap.release()
-    if len(connected_cameras) == 0:
-        print("⚠️ UWAGA: Nie wykryto żadnej podłączonej kamery!")
-    elif len(connected_cameras) == 1:
-        print("ℹ️ Działam w trybie pojedynczej kamery.")
+    if sys.platform.startswith("linux"):
+        device_path = f"/dev/video{index}"
+        if not os.path.exists(device_path):
+            return None
+        cap = cv2.VideoCapture(device_path, cv2.CAP_V4L2)
     else:
-        connected_cameras = connected_cameras[:2]
-        print("🚀 Działam w trybie Dual-Camera (Fuzja sensoryczna) - Wyświetlam obraz z głównej!")
-    return connected_cameras
+        cap = cv2.VideoCapture(index, cv2.CAP_DSHOW) if is_windows else cv2.VideoCapture(index)
+    
+    if cap.isOpened():
+        ret, frame = cap.read()
+        if ret and frame is not None and frame.size > 0:
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+            return cap
+    cap.release()
+    return None
+def scan_for_cameras(max_to_test=4):""
+    connected = []
+    for i in available_camera_indices(max_to_test):
+        cap = open_camera_on_index(i)
+        if cap is not None:
+            print(f"✅ Wykryto i podłączono kamerę na porcie: {i}")
+            connected.append((i, cap))
+            if len(connected) == 2:
+                break
+
+    if len(connected) == 0:
+        print("⚠️ Brak podłączonych kamer. Oczekiwanie na podpięcie USB...")
+    elif len(connected) == 1:
+        print("ℹ️ Tryb pojedynczej kamery.")
+    else:
+        print("🚀 Tryb Dual-Camera (Fuzja sensoryczna) aktywny!")
+        
+    return connected
 def merge_predictions(detections_cam1, detections_cam2):
-    """Fuzja dwóch niezależnych list predykcji."""
     if not detections_cam1 and not detections_cam2:
         return []
     if not detections_cam1: return detections_cam2
@@ -48,9 +70,15 @@ def merge_predictions(detections_cam1, detections_cam2):
         else:
             return [best_cam2]
 class CameraService:
+    MAX_CAMERA_INDEX = 4
+    MAX_CAMERAS = 2
+    CAMERA_SCAN_INTERVAL = 2.0
+    CAMERA_READ_FAILURE_LIMIT = 5
+
     def __init__(self, yolo_service):
         self.yolo_service = yolo_service
         self.caps = []
+        self._read_failures = {}
         self.running = False
         self.thread = None
         self.latest_frame = None
@@ -59,6 +87,13 @@ class CameraService:
         self.last_detection_time = None
         self.detection_active_seconds = 10
         self.lock = threading.Lock()
+
+    @property
+    def camera_mode(self):
+        if not self.caps:
+            return "no_camera"
+        return "duo" if len(self.caps) > 1 else "single"
+
     def start(self):
         if self.running:
             return
@@ -68,8 +103,53 @@ class CameraService:
         self.thread = threading.Thread(target=self._camera_loop, daemon=True)
         self.thread.start()
         print("Pętla wizyjna działa w tle.")
+
+    def _discover_cameras(self):
+        if len(self.caps) >= self.MAX_CAMERAS:
+            return
+
+        active_indices = {index for index, _ in self.caps}
+        for index in available_camera_indices(self.MAX_CAMERA_INDEX):
+            if index in active_indices:
+                continue
+
+            cap = open_camera_on_index(index)
+            if cap is not None:
+                self.caps.append((index, cap))
+                self._read_failures[index] = 0
+                active_indices.add(index)
+                print(f"➕ Wykryto kamerę podczas pracy (port {index}). Tryb: {self.camera_mode}.")
+                if len(self.caps) >= self.MAX_CAMERAS:
+                    return
+
+    def _read_available_frames(self):
+        frames = []
+        active_caps = []
+
+        for index, cap in self.caps:
+            ret, frame = cap.read()
+            if ret and frame is not None and frame.size > 0:
+                self._read_failures[index] = 0
+                frames.append(frame)
+                active_caps.append((index, cap))
+                continue
+
+            failures = self._read_failures.get(index, 0) + 1
+            self._read_failures[index] = failures
+            if failures >= self.CAMERA_READ_FAILURE_LIMIT:
+                print(f"➖ Utracono kamerę na porcie {index}.")
+                cap.release()
+                self._read_failures.pop(index, None)
+            else:
+                active_caps.append((index, cap))
+
+        if len(active_caps) != len(self.caps):
+            self.caps = active_caps
+            print(f"Zmieniono tryb kamer: {self.camera_mode}.")
+
+        return frames
+
     def _crop_to_square(self, frame):
-        """Centruje i ucina obraz do kwadratu. Odporne na puste klatki."""
         if frame is None or getattr(frame, 'size', 0) == 0:
             return None
         h, w = frame.shape[:2]
@@ -79,9 +159,15 @@ class CameraService:
         x1 = (w - size) // 2
         y1 = (h - size) // 2
         return frame[y1:y1 + size, x1:x1 + size]
+
     def _camera_loop(self):
+        next_camera_scan = time.monotonic() + self.CAMERA_SCAN_INTERVAL
         while self.running:
             try:
+                if time.monotonic() >= next_camera_scan:
+                    self._discover_cameras()
+                    next_camera_scan = time.monotonic() + self.CAMERA_SCAN_INTERVAL
+
                 if len(self.caps) == 0:
                     empty_frame = np.zeros((480, 640, 3), dtype=np.uint8)
                     cv2.putText(empty_frame, "Brak Kamery", (200, 240), cv2.FONT_HERSHEY_SIMPLEX, 1, (255,255,255), 2)
@@ -93,35 +179,26 @@ class CameraService:
                             self.latest_detections = []
                     time.sleep(1)
                     continue
-                elif len(self.caps) == 1:
-                    ret, frame = self.caps[0].read()
-                    if not ret or frame is None or frame.size == 0:
-                        time.sleep(0.05)
-                        continue
-                    square_frame = self._crop_to_square(frame)
-                    if square_frame is None:
-                        continue
-                    clean_frame = square_frame.copy()
-                    result, raw_detections = self.yolo_service.predict_frame(square_frame)
-                    final_image = result.plot()
-                else:
-                    ret1, frame1 = self.caps[0].read()
-                    ret2, frame2 = self.caps[1].read()
-                    if not ret1 or frame1 is None or frame1.size == 0:
-                        time.sleep(0.05)
-                        continue
-                    if not ret2 or frame2 is None or frame2.size == 0:
-                        time.sleep(0.05)
-                        continue
-                    sq1 = self._crop_to_square(frame1)
-                    sq2 = self._crop_to_square(frame2)
-                    if sq1 is None or sq2 is None:
-                        continue
-                    res1, det1 = self.yolo_service.predict_frame(sq1)
-                    res2, det2 = self.yolo_service.predict_frame(sq2)
-                    raw_detections = merge_predictions(det1, det2)
-                    final_image = res1.plot()
-                    clean_frame = sq1.copy()
+
+                frames = self._read_available_frames()
+                if not frames:
+                    time.sleep(0.05)
+                    continue
+
+                square_frames = [self._crop_to_square(frame) for frame in frames]
+                square_frames = [frame for frame in square_frames if frame is not None]
+                if not square_frames:
+                    continue
+
+                clean_frame = square_frames[0].copy()
+                result1, detections1 = self.yolo_service.predict_frame(square_frames[0])
+                final_image = result1.plot()
+                raw_detections = detections1
+
+                if len(square_frames) > 1:
+                    result2, detections2 = self.yolo_service.predict_frame(square_frames[1])
+                    raw_detections = merge_predictions(detections1, detections2)
+
                 current_time = time.time()
                 if len(raw_detections) > 0:
                     self.last_detection_time = current_time
@@ -148,15 +225,32 @@ class CameraService:
             except Exception as error:
                 print(f"Błąd w pętli kamery: {error}")
                 time.sleep(0.1)
+
     def get_frame(self):
         with self.lock:
             return self.latest_frame
+
     def get_clean_frame(self):
         with self.lock:
             return self.latest_clean_frame
+
     def get_detections(self):
         with self.lock:
             return self.latest_detections.copy()
+
+    def get_camera_status(self):
+        camera_count = len(self.caps)
+        if camera_count == 0:
+            mode = "no_camera"
+        elif camera_count == 1:
+            mode = "single"
+        else:
+            mode = "duo"
+        return {
+            "mode": mode,
+            "camera_count": camera_count,
+        }
+
     def stop(self):
         print("Zatrzymywanie kamer...")
         self.running = False
@@ -164,4 +258,6 @@ class CameraService:
             self.thread.join(timeout=2)
         for cap in self.caps:
             cap.release()
+        self.caps = []
+        self._read_failures.clear()
         print("Kamery zwolnione.")
