@@ -19,14 +19,15 @@ def available_camera_indices(max_to_test=4):
 
 
 def open_camera_on_index(index: int):
-    is_windows = sys.platform.startswith('win')
     if sys.platform.startswith("linux"):
         device_path = f"/dev/video{index}"
         if not os.path.exists(device_path):
             return None
         cap = cv2.VideoCapture(device_path, cv2.CAP_V4L2)
+    elif sys.platform.startswith("win"):
+        cap = cv2.VideoCapture(index, cv2.CAP_MSMF)
     else:
-        cap = cv2.VideoCapture(index, cv2.CAP_DSHOW) if is_windows else cv2.VideoCapture(index)
+        cap = cv2.VideoCapture(index)
     
     if cap.isOpened():
         ret, frame = cap.read()
@@ -34,9 +35,11 @@ def open_camera_on_index(index: int):
             cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
             cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
             return cap
+            
     cap.release()
     return None
-def scan_for_cameras(max_to_test=4):""
+
+def scan_for_cameras(max_to_test=4):
     connected = []
     for i in available_camera_indices(max_to_test):
         cap = open_camera_on_index(i)
@@ -54,13 +57,16 @@ def scan_for_cameras(max_to_test=4):""
         print("🚀 Tryb Dual-Camera (Fuzja sensoryczna) aktywny!")
         
     return connected
+
 def merge_predictions(detections_cam1, detections_cam2):
     if not detections_cam1 and not detections_cam2:
         return []
     if not detections_cam1: return detections_cam2
     if not detections_cam2: return detections_cam1
+    
     best_cam1 = max(detections_cam1, key=lambda x: x['confidence'])
     best_cam2 = max(detections_cam2, key=lambda x: x['confidence'])
+    
     if best_cam1['class'] == best_cam2['class']:
         avg_conf = (best_cam1['confidence'] + best_cam2['confidence']) / 2.0
         return [{"class": best_cam1['class'], "confidence": avg_conf}]
@@ -69,6 +75,8 @@ def merge_predictions(detections_cam1, detections_cam2):
             return [best_cam1]
         else:
             return [best_cam2]
+
+
 class CameraService:
     MAX_CAMERA_INDEX = 4
     MAX_CAMERAS = 2
@@ -123,6 +131,7 @@ class CameraService:
                     return
 
     def _read_available_frames(self):
+        """Odczytuje ramki z kamer i reaguje na ich fizyczne odłączenie."""
         frames = []
         active_caps = []
 
@@ -136,6 +145,7 @@ class CameraService:
 
             failures = self._read_failures.get(index, 0) + 1
             self._read_failures[index] = failures
+            
             if failures >= self.CAMERA_READ_FAILURE_LIMIT:
                 print(f"➖ Utracono kamerę na porcie {index}.")
                 cap.release()
@@ -162,6 +172,7 @@ class CameraService:
 
     def _camera_loop(self):
         next_camera_scan = time.monotonic() + self.CAMERA_SCAN_INTERVAL
+        
         while self.running:
             try:
                 if time.monotonic() >= next_camera_scan:
@@ -214,6 +225,7 @@ class CameraService:
                             self.last_detection_time = None
                     else:
                         stable_detections = []
+                        
                 if final_image is not None and final_image.size > 0:
                     success, buffer = cv2.imencode(".jpg", final_image, [cv2.IMWRITE_JPEG_QUALITY, 85])
                     success_clean, clean_buffer = cv2.imencode(".jpg", clean_frame, [cv2.IMWRITE_JPEG_QUALITY, 95])
@@ -222,6 +234,7 @@ class CameraService:
                             self.latest_frame = buffer.tobytes()
                             self.latest_clean_frame = clean_buffer.tobytes()
                             self.latest_detections = stable_detections
+                            
             except Exception as error:
                 print(f"Błąd w pętli kamery: {error}")
                 time.sleep(0.1)
@@ -257,7 +270,7 @@ class CameraService:
         if self.thread:
             self.thread.join(timeout=2)
         for cap in self.caps:
-            cap.release()
+            cap[1].release()
         self.caps = []
         self._read_failures.clear()
         print("Kamery zwolnione.")
