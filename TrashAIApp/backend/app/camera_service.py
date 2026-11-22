@@ -4,6 +4,7 @@ import time
 import numpy as np
 import sys
 import os
+os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")
 import glob
 
 def available_camera_indices(max_to_test=4):
@@ -19,23 +20,32 @@ def available_camera_indices(max_to_test=4):
 
 
 def open_camera_on_index(index: int):
+    """Otwiera kamerę za pomocą indeksu liczbowego dopasowanego do systemu operacyjnego."""
     if sys.platform.startswith("linux"):
         device_path = f"/dev/video{index}"
         if not os.path.exists(device_path):
             return None
-        cap = cv2.VideoCapture(device_path, cv2.CAP_V4L2)
+
+        # Pomijamy węzły metadanych (index != 0) tworzone przez sterownik UVC na Linuxie
+        sys_index_path = f"/sys/class/video4linux/video{index}/index"
+        if os.path.exists(sys_index_path):
+            with open(sys_index_path, "r", encoding="utf-8") as f:
+                if f.read().strip() != "0":
+                    return None
+
+        cap = cv2.VideoCapture(index, cv2.CAP_V4L2)
     elif sys.platform.startswith("win"):
         cap = cv2.VideoCapture(index, cv2.CAP_MSMF)
     else:
         cap = cv2.VideoCapture(index)
-    
+
     if cap.isOpened():
         ret, frame = cap.read()
         if ret and frame is not None and frame.size > 0:
             cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
             cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
             return cap
-            
+
     cap.release()
     return None
 
