@@ -9,8 +9,11 @@ import sys
 import os
 import asyncio
 import subprocess
+import tempfile
+import zipfile
+import pickletools
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, UploadFile, File
+from fastapi import FastAPI, UploadFile, File, BackgroundTasks, HTTPException
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, FileResponse
@@ -45,6 +48,12 @@ FEEDBACK_DIR = (
     "data" /
     "feedback"
 )
+MAX_MODEL_SIZE_BYTES = 500 * 1024 * 1024
+MAX_PICKLE_SIZE_BYTES = 50 * 1024 * 1024
+FORBIDDEN_PICKLE_MODULES = {
+    "os", "posix", "nt", "subprocess", "sys",
+    "builtins", "shutil", "socket", "pty", "commands"
+}
 app.mount("/api/static/feedback", StaticFiles(directory=str(FEEDBACK_DIR)), name="feedback_images")
 def save_feedback(
     feedback_type,
@@ -172,7 +181,6 @@ def get_usb_path() -> Path | None:
                     return mount
         return None
 def get_dir_size(path: Path) -> int:
-    """Oblicza łączny rozmiar folderu w bajtach."""
     total = 0
     if not path.exists():
         return 0
@@ -186,7 +194,6 @@ class PowerSettings(BaseModel):
     wake_time: str
 @app.post("/api/settings/power")
 def set_power_schedule(settings: PowerSettings):
-    """Zapisuje harmonogram zasilania do pliku json."""
     with open(POWER_CONFIG_FILE, "w", encoding="utf-8") as f:
         json.dump({"sleep_time": settings.sleep_time, "wake_time": settings.wake_time}, f)
     return {"success": True, "message": "Harmonogram zapisany"}
@@ -288,30 +295,117 @@ def get_local_models():
         with open(MODEL_CONFIG_FILE, "r", encoding="utf-8") as f:
             active_model = json.load(f).get("active_model", "Brak")
     return {"models": models, "active": active_model}
+def validate_pt_file(file_path: Path) -> tuple[bool, str]:
+    """Weryfikuje integralność i bezpieczeństwo pliku modelu PyTorch (.pt)."""
+    if file_path.is_symlink():
+        return False, "Odrzucono: plik jest dowiązaniem symbolicznym (symlink)."
+
+    if not file_path.is_file():
+        return False, "Odrzucono: wskazany obiekt nie jest poprawnym plikiem."
+
+    file_size = file_path.stat().st_size
+    if file_size < 1024 or file_size > MAX_MODEL_SIZE_BYTES:
+        return False, "Odrzucono: nieprawidłowy rozmiar pliku modelu (limit 500 MB)."
+
+    # Nowoczesne modele PyTorch / Ultralytics YOLO są archiwami ZIP
+    if not zipfile.is_zipfile(file_path):
+        return False, "Odrzucono: plik nie posiada nagłówka archiwum PyTorch (.pt)."
+
+    try:
+        with zipfile.ZipFile(file_path, "r") as archive:
+            pkl_members = [name for name in archive.namelist() if name.endswith("data.pkl")]
+            if not pkl_members:
+                return False, "Odrzucono: brak struktury wag data.pkl wewnątrz archiwum."
+
+            for pkl_name in pkl_members:
+                info = archive.getinfo(pkl_name)
+                if info.file_size > MAX_PICKLE_SIZE_BYTES:
+                    return False, "Odrzucono: podejrzany rozmiar metadanych (możliwa bomba ZIP)."
+
+                pkl_bytes = archive.read(pkl_name)
+                recent_strings = []
+
+                # Inspekcja instrukcji pickle bez uruchamiania kodu
+                for opcode, arg, _ in pickletools.genops(pkl_bytes):
+                    if opcode.name in ("SHORT_BINUNICODE", "BINUNICODE", "UNICODE"):
+                        recent_strings.append(str(arg))
+                        if len(recent_strings) > 4:
+                            recent_strings.pop(0)
+                    elif opcode.name == "GLOBAL" and isinstance(arg, str):
+                        module_name = arg.split()[0].split(".")[0]
+                        if module_name in FORBIDDEN_PICKLE_MODULES:
+                            return False, f"Zablokowano złośliwy kod w modelu (moduł: {module_name})."
+                    elif opcode.name == "STACK_GLOBAL":
+                        for s in recent_strings:
+                            if s.split(".")[0] in FORBIDDEN_PICKLE_MODULES:
+                                return False, f"Zablokowano złośliwy kod w modelu (moduł: {s})."
+
+        return True, "OK"
+    except Exception as e:
+        return False, f"Błąd weryfikacji pliku modelu: {e}"
+
 @app.get("/api/models/usb")
 def scan_usb_for_models():
-    """Szuka plików .pt na wszystkich wpiętych nośnikach USB."""
+    """Szuka zweryfikowanych plików .pt na wpiętym nośniku USB."""
     usb_path = get_usb_path()
     if not usb_path:
         return {"success": False, "message": "Nie wykryto pendrive'a."}
+
     try:
-        pt_files = list(usb_path.rglob("*.pt"))
-        models_on_usb = [{"filename": f.name, "path": str(f)} for f in pt_files]
-        return {"success": True, "models": models_on_usb, "usb_path": str(usb_path)}
+        models_on_usb = []
+        rejected_count = 0
+
+        for f in usb_path.rglob("*.pt"):
+            is_valid, _ = validate_pt_file(f)
+            if is_valid:
+                models_on_usb.append({"filename": f.name, "path": str(f)})
+            else:
+                rejected_count += 1
+
+        msg = ""
+        if rejected_count > 0:
+            msg = f"Pominięto {rejected_count} plik(ów), które nie przeszły kontroli bezpieczeństwa."
+
+        return {
+            "success": True,
+            "models": models_on_usb,
+            "usb_path": str(usb_path),
+            "warning": msg
+        }
     except Exception as e:
         return {"success": False, "message": f"Błąd skanowania USB: {e}"}
+    
 @app.post("/api/models/import")
 def import_model_from_usb(req: ModelImportRequest):
-    """Kopiuje plik z pendrive'a do wewnętrznego folderu /models."""
+    """Kopiuje zweryfikowany model z pendrive'a do folderu /models."""
+    usb_path = get_usb_path()
+    if not usb_path:
+        return {"success": False, "message": "Pendrive nie jest podłączony."}
+
     try:
-        source_file = Path(req.source_path)
+        source_file = Path(req.source_path).resolve()
+        usb_root = usb_path.resolve()
+
+        # Ochrona przed Path Traversal — plik musi znajdować się fizycznie na pendrivie
+        if not source_file.is_relative_to(usb_root):
+            return {"success": False, "message": "Odrzucono: niedozwolona ścieżka źródłowa spoza USB."}
+
         if not source_file.exists():
-            return {"success": False, "message": "Plik źródłowy nie istnieje (pendrive wyjęty?)."}
-        target_file = MODELS_DIR / req.filename
+            return {"success": False, "message": "Plik źródłowy nie istnieje."}
+
+        # Pełna walidacja struktury i bezpieczeństwa wag przed skopiowaniem
+        is_valid, reason = validate_pt_file(source_file)
+        if not is_valid:
+            return {"success": False, "message": reason}
+
+        safe_filename = Path(req.filename).name
+        target_file = MODELS_DIR / safe_filename
         shutil.copy2(source_file, target_file)
-        return {"success": True, "message": f"Pomyślnie zaimportowano model {req.filename}"}
+
+        return {"success": True, "message": f"Pomyślnie zweryfikowano i zaimportowano model {safe_filename}"}
     except Exception as e:
-        return {"success": False, "message": f"Błąd kopiowania: {e}"}
+        return {"success": False, "message": f"Błąd importu: {e}"}
+    
 @app.post("/api/models/active")
 def set_active_model(req: ModelActiveRequest):
     """Zmienia aktywny model i 'prosi' YOLO o jego przeładowanie."""
@@ -565,6 +659,77 @@ def get_feedback_list():
                 print(f"Błąd przetwarzania pliku {img_path}: {e}")
     feedback_data.sort(key=lambda x: x["metadata"].get("timestamp", ""), reverse=True)
     return feedback_data
+
+def _cleanup_temp_dir(temp_dir: str):
+    """Usuwa folder tymczasowy po zakończeniu pobierania pliku przez klienta."""
+    shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+@app.get("/api/feedback/download")
+def download_feedback_zip(background_tasks: BackgroundTasks):
+    """Pakuje folder feedback do archiwum ZIP i wysyła bezpośrednio do przeglądarki."""
+    if get_dir_size(FEEDBACK_DIR) == 0:
+        raise HTTPException(
+            status_code=404,
+            detail="Baza zdjęć (folder feedback) jest pusta. Brak plików do pobrania."
+        )
+
+    try:
+        temp_dir = tempfile.mkdtemp()
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        zip_base_name = f"waste_dataset_{timestamp}"
+        zip_target = Path(temp_dir) / zip_base_name
+
+        created_zip_path = shutil.make_archive(str(zip_target), "zip", str(FEEDBACK_DIR))
+
+        # Zaplanuj usunięcie pliku tymczasowego z dysku kosza zaraz po wysłaniu
+        background_tasks.add_task(_cleanup_temp_dir, temp_dir)
+
+        return FileResponse(
+            path=created_zip_path,
+            filename=f"{zip_base_name}.zip",
+            media_type="application/zip"
+        )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Błąd tworzenia archiwum ZIP: {e}")
+
+@app.post("/api/models/upload")
+def upload_model_remote(file: UploadFile = File(...)):
+    """Odbiera plik .pt z przeglądarki, waliduje w pliku tymczasowym i zapisuje w /models."""
+    if not file.filename or not file.filename.lower().endswith(".pt"):
+        return {
+            "success": False,
+            "message": "Nieprawidłowy format pliku. Wybierz plik z rozszerzeniem .pt"
+        }
+
+    temp_path = None
+    try:
+        safe_filename = Path(file.filename).name
+
+        # Zapis najpierw do pliku tymczasowego w celu sprawdzenia
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".pt") as tmp:
+            temp_path = Path(tmp.name)
+            shutil.copyfileobj(file.file, tmp)
+
+        is_valid, reason = validate_pt_file(temp_path)
+        if not is_valid:
+            temp_path.unlink(missing_ok=True)
+            return {"success": False, "message": reason}
+
+        target_path = MODELS_DIR / safe_filename
+        shutil.move(str(temp_path), str(target_path))
+
+        return {
+            "success": True,
+            "message": f"Model {safe_filename} przeszedł weryfikację bezpieczeństwa i został zapisany!"
+        }
+    except Exception as e:
+        if temp_path and temp_path.exists():
+            temp_path.unlink(missing_ok=True)
+        return {"success": False, "message": f"Błąd zapisu modelu: {e}"}
+    finally:
+        file.file.close()
+
 def generate_camera_stream():
     while True:
         frame = camera.get_frame()

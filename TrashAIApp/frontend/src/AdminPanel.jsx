@@ -3,8 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import "./App.css";
 import "./AdminPanel.css";
-const API_URL = "http://localhost:8000";
-const MONTHS = [
+const API_URL = `http://${window.location.hostname}:8000`;const MONTHS = [
   { value: "ALL", label: "Cały rok"},
   { value: "01", label: "Styczeń" },
   { value: "02", label: "Luty" },
@@ -43,6 +42,8 @@ function AdminPanel() {
   const [usbModels, setUsbModels] = useState([]);
   const [scanningUsb, setScanningUsb] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [downloadingZip, setDownloadingZip] = useState(false);
+  const [uploadingModel, setUploadingModel] = useState(false);
   useEffect(() => {
     fetch(`${API_URL}/api/admin`)
       .then(res => res.json())
@@ -160,6 +161,68 @@ function AdminPanel() {
     } catch { alert("Błąd połączenia z serwerem."); }
     finally { setExporting(false); }
   };
+  const handleDownloadZip = async () => {
+    setDownloadingZip(true);
+    try {
+      const response = await fetch(`${API_URL}/api/feedback/download`);
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        alert(`⚠️ ${errData.detail || "Nie udało się pobrać archiwum ZIP."}`);
+        return;
+      }
+
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+
+      // Odczyt nazwy pliku z nagłówka serwera lub użycie domyślnej
+      const disposition = response.headers.get("Content-Disposition");
+      let filename = "waste_dataset.zip";
+      if (disposition && disposition.includes("filename=")) {
+        filename = disposition.split("filename=")[1].replace(/["']/g, "").trim();
+      }
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", filename);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch {
+      alert("Błąd połączenia z serwerem podczas pobierania ZIP.");
+    } finally {
+      setDownloadingZip(false);
+    }
+  };
+
+  const handleUploadModelFile = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setUploadingModel(true);
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+      const response = await fetch(`${API_URL}/api/models/upload`, {
+        method: "POST",
+        body: formData
+      });
+      const data = await response.json();
+
+      if (data.success) {
+        alert(`✅ ${data.message}`);
+        fetchLocalModels();
+      } else {
+        alert(`⚠️ ${data.message}`);
+      }
+    } catch {
+      alert("Błąd połączenia podczas przesyłania pliku modelu.");
+    } finally {
+      setUploadingModel(false);
+      event.target.value = ""; // Reset inputu, aby można było wgrać ten sam plik ponownie
+    }
+  };
   const handleClearFeedback = async () => {
     if (!window.confirm("UWAGA: Ta operacja nieodwracalnie usunie wszystkie zdjęcia z bazy! Kontynuować?")) return;
     try {
@@ -251,6 +314,40 @@ function AdminPanel() {
             <button type="button" onClick={handleExportUSB} disabled={exporting} style={{ padding: '8px 16px', borderRadius: '8px', cursor: exporting ? 'wait' : 'pointer', border: 'none', backgroundColor: exporting ? '#93c5fd' : '#3b82f6', color: 'white', fontWeight: 'bold', marginLeft: '10px' }}>
               {exporting ? '⏳ Pakowanie...' : '💾 Zgraj dataset na USB'}
             </button>
+            <button
+            type="button"
+            onClick={handleDownloadZip}
+            disabled={downloadingZip}
+            style={{
+              padding: '8px 16px',
+              borderRadius: '8px',
+              cursor: downloadingZip ? 'wait' : 'pointer',
+              border: 'none',
+              backgroundColor: downloadingZip ? '#6ee7b7' : '#10b981',
+              color: 'white',
+              fontWeight: 'bold',
+              marginLeft: '10px'
+            }}
+          >
+            {downloadingZip ? '⏳ Pobieranie...' : '🌐 Pobierz ZIP'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportUSB}
+            disabled={exporting}
+            style={{
+              padding: '8px 16px',
+              borderRadius: '8px',
+              cursor: exporting ? 'wait' : 'pointer',
+              border: 'none',
+              backgroundColor: exporting ? '#93c5fd' : '#3b82f6',
+              color: 'white',
+              fontWeight: 'bold'
+            }}
+          >
+            {exporting ? '⏳ Pakowanie...' : '💾 Zgraj na USB'}
+          </button>
             <button type="button" onClick={handleClearFeedback} style={{ padding: '8px 16px', borderRadius: '8px', cursor: 'pointer', border: 'none', backgroundColor: '#ef4444', color: 'white', fontWeight: 'bold' }}>🗑️ Wyczyść</button>
           </div>
         </div>
@@ -299,7 +396,7 @@ function AdminPanel() {
       </button>
     </div>
   );
-  const renderModelAI = () => (
+const renderModelAI = () => (
     <div style={{ display: "flex", gap: "30px", flexWrap: "wrap" }}>
       <div style={{ flex: "1", minWidth: "300px", padding: "30px", backgroundColor: "white", borderRadius: "12px", boxShadow: "0 4px 6px rgba(0,0,0,0.1)" }}>
         <h2 style={{ marginBottom: "20px" }}>Wewnętrzna baza modeli</h2>
@@ -310,7 +407,7 @@ function AdminPanel() {
           </div>
         </div>
         {localModels.length === 0 ? (
-          <p style={{ color: "#6b7280" }}>Brak modeli na dysku. Zaimportuj jakiś model z Pendrive'a.</p>
+          <p style={{ color: "#6b7280" }}>Brak modeli na dysku. Wgraj plik z komputera lub zaimportuj z Pendrive'a.</p>
         ) : (
           <ul style={{ listStyleType: "none", padding: 0 }}>
             {localModels.map(model => (
@@ -330,11 +427,38 @@ function AdminPanel() {
       </div>
       <div style={{ flex: "1", minWidth: "300px", padding: "30px", backgroundColor: "white", borderRadius: "12px", boxShadow: "0 4px 6px rgba(0,0,0,0.1)" }}>
         <h2 style={{ marginBottom: "10px" }}>Aktualizacja OTA / Z pendrive'a</h2>
-        <p style={{ color: "#6b7280", marginBottom: "20px" }}>Wepnij pendrive z plikami wyuczonych wag sieci <strong>(.pt)</strong>, by skopiować je na dysk kosza.</p>
+        <p style={{ color: "#6b7280", marginBottom: "20px" }}>
+          Wgraj plik wyuczonych wag sieci <strong>(.pt)</strong> zdalnie z komputera lub skopiuj go z podpiętego pendrive'a.
+        </p>
+        <label
+          style={{
+            display: "block",
+            width: "100%",
+            padding: "12px",
+            backgroundColor: uploadingModel ? "#d1d5db" : "#3b82f6",
+            color: "white",
+            fontWeight: "bold",
+            borderRadius: "8px",
+            cursor: uploadingModel ? "wait" : "pointer",
+            fontSize: "1.1rem",
+            textAlign: "center",
+            marginBottom: "12px",
+            boxSizing: "border-box"
+          }}
+        >
+          {uploadingModel ? "⏳ Wysyłanie pliku..." : "🌐 Wybierz plik .pt z dysku"}
+          <input
+            type="file"
+            accept=".pt"
+            onChange={handleUploadModelFile}
+            disabled={uploadingModel || isImporting}
+            style={{ display: "none" }}
+          />
+        </label>
         <button
           type="button"
           onClick={handleScanUSB}
-          disabled={scanningUsb || isImporting}
+          disabled={scanningUsb || isImporting || uploadingModel}
           style={{ width: "100%", padding: "12px", backgroundColor: scanningUsb ? "#d1d5db" : "#10b981", color: "white", fontWeight: "bold", border: "none", borderRadius: "8px", cursor: scanningUsb ? "wait" : "pointer", fontSize: "1.1rem", marginBottom: "20px" }}
         >
           {scanningUsb ? "🔍 Przeszukiwanie USB..." : "🔍 Skanuj Pendrive'a"}
@@ -347,7 +471,7 @@ function AdminPanel() {
                 <button
                   type="button"
                   onClick={() => handleImportModel(model)}
-                  disabled={isImporting}
+                  disabled={isImporting || uploadingModel}
                   style={{ marginLeft: "15px", padding: "6px 12px", backgroundColor: isImporting ? "#d1d5db" : "#f59e0b", color: "white", border: "none", borderRadius: "6px", cursor: isImporting ? "wait" : "pointer", fontWeight: "bold", whiteSpace: "nowrap" }}
                 >
                   ⬇️ Importuj
