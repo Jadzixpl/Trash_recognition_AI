@@ -706,7 +706,6 @@ def upload_model_remote(file: UploadFile = File(...)):
     try:
         safe_filename = Path(file.filename).name
 
-        # Zapis najpierw do pliku tymczasowego w celu sprawdzenia
         with tempfile.NamedTemporaryFile(delete=False, suffix=".pt") as tmp:
             temp_path = Path(tmp.name)
             shutil.copyfileobj(file.file, tmp)
