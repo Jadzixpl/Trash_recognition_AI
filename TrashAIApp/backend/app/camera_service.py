@@ -1,10 +1,10 @@
+import os
+os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")
 import cv2
 import threading
 import time
 import numpy as np
 import sys
-import os
-os.environ.setdefault("OPENCV_LOG_LEVEL", "ERROR")
 import glob
 
 def available_camera_indices(max_to_test=4):
@@ -36,14 +36,19 @@ def open_camera_on_index(index: int):
         cap = cv2.VideoCapture(index, cv2.CAP_V4L2)
     elif sys.platform.startswith("win"):
         cap = cv2.VideoCapture(index, cv2.CAP_MSMF)
+        if not cap.isOpened():
+            cap.release()
+            cap = cv2.VideoCapture(index, cv2.CAP_DSHOW)
     else:
         cap = cv2.VideoCapture(index)
 
     if cap.isOpened():
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+        cap.set(cv2.CAP_PROP_CONVERT_RGB, 1)
+
         ret, frame = cap.read()
-        if ret and frame is not None and frame.size > 0:
-            cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 720)
+        if ret and isinstance(frame, np.ndarray) and frame.size > 0 and frame.ndim >= 2:
             return cap
 
     cap.release()
@@ -71,20 +76,21 @@ def scan_for_cameras(max_to_test=4):
 def merge_predictions(detections_cam1, detections_cam2):
     if not detections_cam1 and not detections_cam2:
         return []
-    if not detections_cam1: return detections_cam2
-    if not detections_cam2: return detections_cam1
-    
-    best_cam1 = max(detections_cam1, key=lambda x: x['confidence'])
-    best_cam2 = max(detections_cam2, key=lambda x: x['confidence'])
-    
-    if best_cam1['class'] == best_cam2['class']:
-        avg_conf = (best_cam1['confidence'] + best_cam2['confidence']) / 2.0
-        return [{"class": best_cam1['class'], "confidence": avg_conf}]
-    else:
-        if best_cam1['confidence'] > best_cam2['confidence']:
-            return [best_cam1]
-        else:
-            return [best_cam2]
+    if not detections_cam1:
+        return detections_cam2
+    if not detections_cam2:
+        return detections_cam1
+
+    best_cam1 = max(detections_cam1, key=lambda x: x["confidence"])
+    best_cam2 = max(detections_cam2, key=lambda x: x["confidence"])
+
+    if best_cam1["class"] == best_cam2["class"]:
+        avg_conf = (best_cam1["confidence"] + best_cam2["confidence"]) / 2.0
+        merged = best_cam1.copy()
+        merged["confidence"] = avg_conf
+        return [merged]
+
+    return [best_cam1] if best_cam1["confidence"] > best_cam2["confidence"] else [best_cam2]
 
 
 class CameraService:
@@ -140,14 +146,41 @@ class CameraService:
                 if len(self.caps) >= self.MAX_CAMERAS:
                     return
 
+    def _normalize_frame(self, frame):
+        """Ujednolica format klatki do ciągłego w pamięci obrazu BGR (uint8)."""
+        if not isinstance(frame, np.ndarray) or frame.size == 0:
+            return None
+
+        frame = np.ascontiguousarray(frame, dtype=np.uint8)
+
+        if frame.ndim == 2:
+            if frame.shape[0] < 2 or frame.shape[1] < 2:
+                return None
+            return np.ascontiguousarray(cv2.cvtColor(frame, cv2.COLOR_GRAY2BGR))
+
+        if frame.ndim != 3 or frame.shape[0] < 2 or frame.shape[1] < 2:
+            return None
+
+        channels = frame.shape[2]
+        if channels == 3:
+            return frame
+        if channels == 2:
+            return np.ascontiguousarray(cv2.cvtColor(frame, cv2.COLOR_YUV2BGR_YUY2))
+        if channels == 4:
+            return np.ascontiguousarray(cv2.cvtColor(frame, cv2.COLOR_BGRA2BGR))
+
+        return None
+
     def _read_available_frames(self):
-        """Odczytuje ramki z kamer i reaguje na ich fizyczne odłączenie."""
+        """Odczytuje ramki z kamer, normalizuje ich format i reaguje na fizyczne odłączenie."""
         frames = []
         active_caps = []
 
         for index, cap in self.caps:
-            ret, frame = cap.read()
-            if ret and frame is not None and frame.size > 0:
+            ret, raw_frame = cap.read()
+            frame = self._normalize_frame(raw_frame) if ret else None
+
+            if frame is not None:
                 self._read_failures[index] = 0
                 frames.append(frame)
                 active_caps.append((index, cap))
@@ -155,7 +188,7 @@ class CameraService:
 
             failures = self._read_failures.get(index, 0) + 1
             self._read_failures[index] = failures
-            
+
             if failures >= self.CAMERA_READ_FAILURE_LIMIT:
                 print(f"➖ Utracono kamerę na porcie {index}.")
                 cap.release()
@@ -170,15 +203,20 @@ class CameraService:
         return frames
 
     def _crop_to_square(self, frame):
-        if frame is None or getattr(frame, 'size', 0) == 0:
+        """Przycina klatkę do kwadratu i zwraca ciągłą kopię w pamięci."""
+        frame = self._normalize_frame(frame)
+        if frame is None:
             return None
+
         h, w = frame.shape[:2]
         size = min(h, w)
         if size <= 0:
             return None
+
         x1 = (w - size) // 2
         y1 = (h - size) // 2
-        return frame[y1:y1 + size, x1:x1 + size]
+        cropped = frame[y1:y1 + size, x1:x1 + size]
+        return np.ascontiguousarray(cropped, dtype=np.uint8)
 
     def _camera_loop(self):
         next_camera_scan = time.monotonic() + self.CAMERA_SCAN_INTERVAL
@@ -211,9 +249,9 @@ class CameraService:
                 if not square_frames:
                     continue
 
-                clean_frame = square_frames[0].copy()
+                clean_frame = np.ascontiguousarray(square_frames[0], dtype=np.uint8)
                 result1, detections1 = self.yolo_service.predict_frame(square_frames[0])
-                final_image = result1.plot()
+                final_image = np.ascontiguousarray(result1.plot(), dtype=np.uint8)
                 raw_detections = detections1
 
                 if len(square_frames) > 1:

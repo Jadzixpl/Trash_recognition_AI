@@ -1,3 +1,5 @@
+import os
+os.environ["OPENCV_LOG_LEVEL"] = "ERROR"
 import time
 import sqlite3
 from pathlib import Path
@@ -6,13 +8,14 @@ from datetime import datetime, timedelta
 import uuid
 import shutil
 import sys
-import os
 import asyncio
 import subprocess
 import tempfile
 import zipfile
 import pickletools
 from contextlib import asynccontextmanager
+import ast
+import re
 from fastapi import FastAPI, UploadFile, File, BackgroundTasks, HTTPException
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,6 +24,11 @@ from fastapi.staticfiles import StaticFiles
 from app.yolo_service import YOLOService
 from app.camera_service import CameraService
 from app.dataset_service import DatasetService
+import cv2
+try:
+    cv2.utils.logging.setLogLevel(cv2.utils.logging.LOG_LEVEL_ERROR)
+except AttributeError:
+    pass
 yolo = YOLOService()
 camera = CameraService(
     yolo_service=yolo
@@ -48,7 +56,42 @@ FEEDBACK_DIR = (
     "data" /
     "feedback"
 )
+DATA_DIR = BASE_DIR / "data"
+DB_PATH = DATA_DIR / "waste.db"
+
+def get_db_connection() -> sqlite3.Connection:
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(DB_PATH))
+    conn.row_factory = sqlite3.Row
+    return conn
+LEGACY_DICT_PATTERN = re.compile(r"^\{\s*\d+\s*:\s*['\"]?([^'\"\}]+)['\"]?\s*\}$")
+
+def normalize_class_name(raw_value) -> str:
+    """Zamienia słowniki (np. {1: 'bio'} lub \"{1: 'bio'}\") oraz wielkie litery na czysty tekst 'bio'."""
+    if raw_value is None:
+        return ""
+
+    if isinstance(raw_value, dict):
+        raw_value = next(iter(raw_value.values()), "")
+
+    text = str(raw_value).strip()
+    if not text:
+        return ""
+
+    if text.startswith("{") and text.endswith("}"):
+        try:
+            parsed = ast.literal_eval(text)
+            if isinstance(parsed, dict) and parsed:
+                return str(next(iter(parsed.values()))).strip().lower()
+        except (ValueError, SyntaxError):
+            match = LEGACY_DICT_PATTERN.match(text)
+            if match:
+                return match.group(1).strip().lower()
+
+    return text.lower()
+
 MAX_MODEL_SIZE_BYTES = 500 * 1024 * 1024
+MAX_PREDICT_IMAGE_BYTES = 20 * 1024 * 1024
 MAX_PICKLE_SIZE_BYTES = 50 * 1024 * 1024
 FORBIDDEN_PICKLE_MODULES = {
     "os", "posix", "nt", "subprocess", "sys",
@@ -61,88 +104,47 @@ def save_feedback(
     selected_class,
     detections
 ):
-    target_dir = (
-        FEEDBACK_DIR /
-        feedback_type
-    )
-    images_dir = (
-        target_dir /
-        "images"
-    )
-    labels_dir = (
-        target_dir /
-        "labels"
-    )
-    images_dir.mkdir(
-        parents=True,
-        exist_ok=True
-    )
-    labels_dir.mkdir(
-        parents=True,
-        exist_ok=True
-    )
-    timestamp = (
-        datetime.now().strftime(
-            "%Y%m%d_%H%M%S"
-        )
-    )
-    unique_id = (
-        uuid.uuid4().hex[:8]
-    )
-    filename = (
-        f"{timestamp}_{unique_id}"
-    )
-    save_to_db(selected_class=selected_class, feedback_type=feedback_type)
-    image_path = (
-        images_dir /
-        f"{filename}.jpg"
-    )
-    json_path = (
-        labels_dir /
-        f"{filename}.json"
-    )
-    with open(
-        image_path,
-        "wb"
-    ) as file:
-        file.write(
-            image_bytes
-        )
+    clean_class = normalize_class_name(selected_class)
+    clean_detections = [
+        {**det, "class": normalize_class_name(det.get("class"))}
+        if isinstance(det, dict) else det
+        for det in (detections or [])
+    ]
+
+    target_dir = FEEDBACK_DIR / feedback_type
+    images_dir = target_dir / "images"
+    labels_dir = target_dir / "labels"
+    images_dir.mkdir(parents=True, exist_ok=True)
+    labels_dir.mkdir(parents=True, exist_ok=True)
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    unique_id = uuid.uuid4().hex[:8]
+    filename = f"{timestamp}_{unique_id}"
+
+    save_to_db(selected_class=clean_class, feedback_type=feedback_type)
+
+    image_path = images_dir / f"{filename}.jpg"
+    json_path = labels_dir / f"{filename}.json"
+
+    with open(image_path, "wb") as file:
+        file.write(image_bytes)
+
     metadata = {
-        "feedback_type":
-            feedback_type,
-        "selected_class":
-            selected_class,
-        "timestamp":
-            timestamp,
-        "model_detections":
-            detections
+        "feedback_type": feedback_type,
+        "selected_class": clean_class,
+        "timestamp": timestamp,
+        "model_detections": clean_detections
     }
-    with open(
-        json_path,
-        "w",
-        encoding="utf-8"
-    ) as file:
-        json.dump(
-            metadata,
-            file,
-            ensure_ascii=False,
-            indent=4
-        )
-    print(
-        f"Zapisano feedback: "
-        f"{feedback_type} | "
-        f"{selected_class}"
-    )
+    with open(json_path, "w", encoding="utf-8") as file:
+        json.dump(metadata, file, ensure_ascii=False, indent=4)
+
+    print(f"Zapisano feedback: {feedback_type} | {clean_class}")
     return {
         "success": True,
-        "message":
-            "Zdjęcie zapisane.",
-        "filename":
-            filename,
-        "selected_class":
-            selected_class
-}
+        "message": "Zdjęcie zapisane.",
+        "filename": filename,
+        "selected_class": clean_class
+    }
 def get_usb_path() -> Path | None:
     """
     Automatycznie wykrywa podpięty pendrive na systemach Windows i Linux.
@@ -408,15 +410,41 @@ def import_model_from_usb(req: ModelImportRequest):
     
 @app.post("/api/models/active")
 def set_active_model(req: ModelActiveRequest):
-    """Zmienia aktywny model i 'prosi' YOLO o jego przeładowanie."""
-    target_file = MODELS_DIR / req.filename
-    if not target_file.exists():
-         return {"success": False, "message": "Ten model nie istnieje na dysku."}
+    """Waliduje nazwę pliku, ładuje wagi do pamięci YOLO i zapisuje konfigurację."""
+    raw_name = req.filename.strip()
+
+    if not raw_name or "/" in raw_name or "\\" in raw_name or raw_name in {".", ".."}:
+        return {"success": False, "message": "Odrzucono: nieprawidłowa nazwa pliku modelu."}
+
+    safe_filename = Path(raw_name).name
+    if safe_filename != raw_name or not safe_filename.lower().endswith(".pt"):
+        return {"success": False, "message": "Odrzucono: dozwolone są wyłącznie pliki .pt z katalogu models."}
+
+    models_root = MODELS_DIR.resolve()
+    candidate_path = MODELS_DIR / safe_filename
+
+    if candidate_path.is_symlink():
+        return {"success": False, "message": "Odrzucono: plik modelu nie może być dowiązaniem symbolicznym."}
+
+    target_file = candidate_path.resolve()
+    if target_file.parent != models_root or not target_file.is_file():
+        return {"success": False, "message": "Ten model nie istnieje w katalogu models."}
+
+    is_valid, reason = validate_pt_file(target_file)
+    if not is_valid:
+        return {"success": False, "message": reason}
+
     try:
-        with open(MODEL_CONFIG_FILE, "w", encoding="utf-8") as f:
-            json.dump({"active_model": req.filename}, f)
         yolo.load_model(str(target_file))
-        return {"success": True, "message": f"Model zmieniony na: {req.filename}. Kamera działa z nowymi wagami!"}
+
+        MODEL_CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with open(MODEL_CONFIG_FILE, "w", encoding="utf-8") as f:
+            json.dump({"active_model": safe_filename}, f, ensure_ascii=False, indent=2)
+
+        return {
+            "success": True,
+            "message": f"Model zmieniony na: {safe_filename}. Kamera działa z nowymi wagami!"
+        }
     except Exception as e:
         return {"success": False, "message": f"Błąd ładowania modelu do pamięci: {e}"}
 @app.delete("/api/feedback")
@@ -436,7 +464,7 @@ def clear_feedback():
     except Exception as e:
         return {"success": False, "message": f"Błąd podczas usuwania plików: {e}"}
 def init_db():
-    conn = sqlite3.connect("waste.db")
+    conn = get_db_connection()
     cursor = conn.cursor()
     cursor.execute('''
         CREATE TABLE IF NOT EXISTS history (
@@ -480,12 +508,46 @@ def health():
         "device": yolo.device
     }
 @app.post("/api/predict")
-async def predict(
-    file: UploadFile = File(...)
-):
-    image_bytes = await file.read()
-    result = yolo.predict(image_bytes)
-    return result
+async def predict(file: UploadFile = File(...)):
+    try:
+        # 1. Wstępna weryfikacja nagłówka Content-Type (jeśli klient go przesłał)
+        if (
+            file.content_type
+            and not file.content_type.startswith("image/")
+            and file.content_type != "application/octet-stream"
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Nieprawidłowy typ pliku ({file.content_type}). Wymagany jest obraz."
+            )
+
+        image_bytes = await file.read()
+
+        # 2. Sprawdzenie, czy plik nie jest pusty ani zbyt duży
+        if not image_bytes:
+            raise HTTPException(
+                status_code=400,
+                detail="Przesłany plik jest pusty."
+            )
+
+        if len(image_bytes) > MAX_PREDICT_IMAGE_BYTES:
+            raise HTTPException(
+                status_code=400,
+                detail="Przesłany obraz przekracza maksymalny rozmiar 20 MB."
+            )
+
+        # 3. Dekodowanie i predykcja — przechwycenie błędów nieprawidłowego formatu obrazu
+        try:
+            result = yolo.predict(image_bytes)
+        except (ValueError, cv2.error):
+            raise HTTPException(
+                status_code=422,
+                detail="Nie udało się zdekodować pliku jako poprawnego obrazu."
+            )
+
+        return result
+    finally:
+        await file.close()
 @app.get("/api/camera/detections")
 def camera_detections():
     return {
@@ -498,7 +560,8 @@ def camera_status():
 def save_to_db(selected_class: str, feedback_type: str):
     """Pomocnicza funkcja do zapisu zdarzenia w bazie SQLite"""
     try:
-        conn = sqlite3.connect("waste.db")
+        clean_class = normalize_class_name(selected_class)
+        conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS history (
@@ -511,7 +574,7 @@ def save_to_db(selected_class: str, feedback_type: str):
         teraz = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         cursor.execute(
             "INSERT INTO history (class, action, time) VALUES (?, ?, ?)",
-            (selected_class, feedback_type, teraz)
+            (clean_class, feedback_type, teraz)
         )
         conn.commit()
         conn.close()
@@ -577,7 +640,15 @@ def camera_unsure():
         "message": "Zdjęcie zapisane."
     }
 @app.get("/api/stats")
-def get_monthly_stats(month: str = "2026-10"):
+def get_monthly_stats(month: str | None = None):
+    target_month = month.strip() if month and month.strip() else datetime.now().strftime("%Y-%m")
+
+    if not re.fullmatch(r"\d{4}(-\d{2})?", target_month):
+        raise HTTPException(
+            status_code=400,
+            detail="Nieprawidłowy format parametru month. Użyj YYYY-MM (np. 2026-12) lub YYYY."
+        )
+
     names = {
         "plastic": "Plastik",
         "glass": "Szkło",
@@ -597,9 +668,9 @@ def get_monthly_stats(month: str = "2026-10"):
         "Bateria": "#000000"
     }
     try:
-        conn = sqlite3.connect("waste.db")
+        conn = get_db_connection()
         cursor = conn.cursor()
-        query_pattern = f"{month}%"
+        query_pattern = f"{target_month}%"
         cursor.execute('''
             SELECT class, COUNT(*) as amount
             FROM history
@@ -608,10 +679,15 @@ def get_monthly_stats(month: str = "2026-10"):
         ''', (query_pattern,))
         rows = cursor.fetchall()
         conn.close()
-        zliczone = {row[0]: row[1] for row in rows}
+
+        zliczone = {}
+        for row in rows:
+            clean_key = normalize_class_name(row[0])
+            zliczone[clean_key] = zliczone.get(clean_key, 0) + row[1]
+
         stats_data = []
         for key_id, name_pl in names.items():
-            amount = zliczone.get(key_id, 0) + zliczone.get(name_pl, 0)
+            amount = zliczone.get(key_id, 0) + zliczone.get(name_pl.lower(), 0)
             stats_data.append({
                 "name": name_pl,
                 "amount": amount,

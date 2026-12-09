@@ -34,7 +34,6 @@ function AdminPanel() {
   const [loadedStatsQuery, setLoadedStatsQuery] = useState(null);
   const [feedbackItems, setFeedbackItems] = useState([]);
   const [loadingFeedback, setLoadingFeedback] = useState(false);
-  const [exporting, setExporting] = useState(false);
   const [feedbackFilter, setFeedbackFilter] = useState("all");
   const [powerSettings, setPowerSettings] = useState({ sleep_time: "23:00", wake_time: "06:00" });
   const [localModels, setLocalModels] = useState([]);
@@ -150,16 +149,6 @@ function AdminPanel() {
         alert(`Błąd: ${data.message}`);
       }
     } catch { alert("Błąd komunikacji."); }
-  };
-  const handleExportUSB = async () => {
-    setExporting(true);
-    try {
-      const response = await fetch(`${API_URL}/api/feedback/export/usb`, { method: "POST" });
-      const data = await response.json();
-      if (data.success) alert(`Zgrywanie zakończone!\n\n${data.message}`);
-      else alert(`Błąd zgrywania:\n\n${data.message}`);
-    } catch { alert("Błąd połączenia z serwerem."); }
-    finally { setExporting(false); }
   };
   const handleDownloadZip = async () => {
     setDownloadingZip(true);
@@ -300,54 +289,34 @@ function AdminPanel() {
       </div>
     );
   };
-  const renderFeedback = () => {
+const renderFeedback = () => {
     const filteredFeedback = feedbackFilter === "all" ? feedbackItems : feedbackItems.filter(item => item.type === feedbackFilter);
     return (
       <div className="feedback-container">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '15px' }}>
           <h2>Baza wiedzy z kamer (Feedback)</h2>
-          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
             <button type="button" onClick={() => setFeedbackFilter("all")} style={{ padding: '8px 16px', borderRadius: '8px', cursor: 'pointer', border: '1px solid #ccc', backgroundColor: feedbackFilter === "all" ? '#e5e7eb' : 'white', fontWeight: feedbackFilter === "all" ? 'bold' : 'normal' }}>Wszystkie</button>
             <button type="button" onClick={() => setFeedbackFilter("confirmed")} style={{ padding: '8px 16px', borderRadius: '8px', cursor: 'pointer', border: '1px solid #dcfce7', backgroundColor: feedbackFilter === "confirmed" ? '#dcfce7' : 'white', color: '#166534' }}>Potwierdzone</button>
             <button type="button" onClick={() => setFeedbackFilter("corrected")} style={{ padding: '8px 16px', borderRadius: '8px', cursor: 'pointer', border: '1px solid #fee2e2', backgroundColor: feedbackFilter === "corrected" ? '#fee2e2' : 'white', color: '#991b1b' }}>Poprawione</button>
             <button type="button" onClick={() => setFeedbackFilter("unsure")} style={{ padding: '8px 16px', borderRadius: '8px', cursor: 'pointer', border: '1px solid #fef08a', backgroundColor: feedbackFilter === "unsure" ? '#fef08a' : 'white', color: '#854d0e' }}>Niepewne</button>
-            <button type="button" onClick={handleExportUSB} disabled={exporting} style={{ padding: '8px 16px', borderRadius: '8px', cursor: exporting ? 'wait' : 'pointer', border: 'none', backgroundColor: exporting ? '#93c5fd' : '#3b82f6', color: 'white', fontWeight: 'bold', marginLeft: '10px' }}>
-              {exporting ? '⏳ Pakowanie...' : '💾 Zgraj dataset na USB'}
-            </button>
             <button
-            type="button"
-            onClick={handleDownloadZip}
-            disabled={downloadingZip}
-            style={{
-              padding: '8px 16px',
-              borderRadius: '8px',
-              cursor: downloadingZip ? 'wait' : 'pointer',
-              border: 'none',
-              backgroundColor: downloadingZip ? '#6ee7b7' : '#10b981',
-              color: 'white',
-              fontWeight: 'bold',
-              marginLeft: '10px'
-            }}
-          >
-            {downloadingZip ? '⏳ Pobieranie...' : '🌐 Pobierz ZIP'}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportUSB}
-            disabled={exporting}
-            style={{
-              padding: '8px 16px',
-              borderRadius: '8px',
-              cursor: exporting ? 'wait' : 'pointer',
-              border: 'none',
-              backgroundColor: exporting ? '#93c5fd' : '#3b82f6',
-              color: 'white',
-              fontWeight: 'bold'
-            }}
-          >
-            {exporting ? '⏳ Pakowanie...' : '💾 Zgraj na USB'}
-          </button>
+              type="button"
+              onClick={handleDownloadZip}
+              disabled={downloadingZip}
+              style={{
+                padding: '8px 16px',
+                borderRadius: '8px',
+                cursor: downloadingZip ? 'wait' : 'pointer',
+                border: 'none',
+                backgroundColor: downloadingZip ? '#6ee7b7' : '#10b981',
+                color: 'white',
+                fontWeight: 'bold',
+                marginLeft: '10px'
+              }}
+            >
+              {downloadingZip ? '⏳ Pobieranie...' : '🌐 Pobierz ZIP'}
+            </button>
             <button type="button" onClick={handleClearFeedback} style={{ padding: '8px 16px', borderRadius: '8px', cursor: 'pointer', border: 'none', backgroundColor: '#ef4444', color: 'white', fontWeight: 'bold' }}>🗑️ Wyczyść</button>
           </div>
         </div>
