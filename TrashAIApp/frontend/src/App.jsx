@@ -8,6 +8,7 @@ import soda from "./assets/soda.png";
 import paper from "./assets/paper.png";
 import plasticBottle from "./assets/plastic-bottle.png";
 import trash from "./assets/trash.png";
+import logo from "./assets/eyeclassifytransp.svg";
 const API_URL = "http://127.0.0.1:8000";
 const WASTE_CLASSES = [
   {
@@ -340,9 +341,9 @@ useEffect(() => {
     <div className="app">
       <header className="header">
         <div className="header-left">
-          Logo
+          <img src={logo} alt="Logo" className="header-logo" />
         </div>
-        <h1>WasteVisionAI</h1>
+        <h1>Eyeclassify</h1>
         <div className="header-right">
           <Clock />
         </div>
@@ -378,7 +379,7 @@ useEffect(() => {
                 Cześć! 👋
               </h2>
               <h2>
-                Jestem WasteVisionAI
+                Jestem Eyeclassify
               </h2>
               <p>
                 Postaw swój odpad

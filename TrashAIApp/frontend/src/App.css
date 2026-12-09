@@ -34,6 +34,17 @@ body {
   background: #378C5C;
   padding: 0 2em;
 }
+.header-left {
+  display: flex;
+  align-items: center;
+}
+
+.header-logo {
+  height: 64px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
 .header h1 {
   color: white;
   font-size: 56px;

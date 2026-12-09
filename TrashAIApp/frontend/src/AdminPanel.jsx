@@ -455,7 +455,7 @@ const renderModelAI = () => (
   return (
     <div className="admin-page">
       <header className="admin-header">
-        <div className="admin-logo">WasteVisionAI</div>
+        <div className="admin-logo">Eyeclassify</div>
         <div className="admin-title">Panel administratora</div>
         <button type="button" className="admin-back-button" onClick={() => currentView !== "dashboard" ? setCurrentView("dashboard") : navigate("/")}>← Powrót</button>
       </header>
@@ -468,7 +468,7 @@ const renderModelAI = () => (
           {currentView === "settings" && "Konfiguracja Systemu"}
         </h1>
         <p className="admin-subtitle">
-          {currentView === "dashboard" && "Zarządzanie systemem WasteVisionAI"}
+          {currentView === "dashboard" && "Zarządzanie systemem Eyeclassify"}
           {currentView === "stats" && "Raporty frakcji odpadów z bazy SQLite"}
           {currentView === "feedback" && "Zarządzanie zebranym datasetem"}
           {currentView === "model" && "Wgrywaj i przełączaj nowe wagi dla modelu YOLO"}
